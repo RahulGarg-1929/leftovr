@@ -282,7 +282,7 @@ function RecipeContent() {
                 <div className="flex items-center gap-2">
                   <Flame className="w-5 h-5 text-orange-600" />
                   <span className="font-medium">
-                    {recipe.nutrition.calories} cal/serving
+                    {formatCalories(recipe.nutrition.calories)} cal/serving
                   </span>
                 </div>
               )}
@@ -395,7 +395,7 @@ function RecipeContent() {
                     <div className="grid grid-cols-2 gap-3">
                       <div className="bg-orange-50 p-3 text-center border-2 border-orange-100">
                         <div className="text-2xl font-bold text-orange-600">
-                          {recipe.nutrition.calories}
+                          {formatCalories(recipe.nutrition.calories)}
                         </div>
                         <div className="text-xs text-stone-500 font-bold uppercase tracking-wide">
                           Calories
@@ -588,6 +588,13 @@ function RecipeContent() {
       </div>
     </div>
   );
+}
+
+// AI sometimes returns calories as a sentence ("About 450-550 kcal per serving"):
+// keep just the number or range
+function formatCalories(value) {
+  const match = String(value).match(/\d[\d,.]*(\s*[-–]\s*\d[\d,.]*)?/);
+  return match ? match[0].replace(/\s+/g, "") : value;
 }
 
 export default function RecipePage() {

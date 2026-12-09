@@ -60,7 +60,10 @@ export async function getAreas() {
     const data = await response.json();
     return {
       success: true,
-      areas: data.meals || [],
+      // TheMealDB lists some cuisines twice; keep one of each
+      areas: [
+        ...new Map((data.meals || []).map((a) => [a.strArea, a])).values(),
+      ],
     };
   } catch (error) {
     console.error("Error fetching areas:", error);
