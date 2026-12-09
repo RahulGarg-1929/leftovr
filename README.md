@@ -4,27 +4,29 @@ A full-stack web application built as a learning project by following a YouTube 
 
 ## Overview
 
-Servd is a full-stack project with:
+Servd is an AI cooking assistant. Snap a photo of your fridge, and it tells you what you can cook.
 
-- **Frontend** in modern JavaScript (Next.js-style structure)
-- **Backend** API server with configuration, database, and typed modules
-- Environment-based configuration for local development
+- **AI pantry scan**: Gemini Vision detects ingredients from a photo
+- **AI recipes**: generates full recipes (with nutrition, tips and substitutions) and suggests meals from your pantry
+- **Recipe browsing**: categories and cuisines from TheMealDB, with images from Unsplash
+- **Saved recipes** and **PDF download**
+- **Free and Pro plans** with Clerk billing and Arcjet rate limits
 
-This project helped me practice full-stack development concepts including API integration, project structuring, state handling, and backend setup.
+**Live demo:** https://servd-theta.vercel.app
 
 ---
 
 ## Tech Stack
 
-### Frontend
-- JavaScript
-- Next.js (App Router structure)
-- CSS
+- **Framework:** Next.js 16 (App Router, Server Actions), React 19
+- **Database:** Neon (serverless Postgres) with Drizzle ORM
+- **Auth & billing:** Clerk
+- **AI:** Google Gemini
+- **Security & rate limiting:** Arcjet
+- **Styling:** Tailwind CSS, shadcn/ui
+- **Hosting:** Vercel
 
-### Backend
-- Node.js
-- JavaScript
-- Config + Database + Typed module structure
+> The app originally used Strapi as a separate backend. It now talks to Postgres directly from Next.js Server Actions, so there is one less service to host.
 
 ---
 
@@ -32,17 +34,15 @@ This project helped me practice full-stack development concepts including API in
 
 ```bash
 servd/
-├── frontend/        # UI application
-│   ├── app/
+├── frontend/
+│   ├── app/            # Pages (App Router)
+│   ├── actions/        # Server Actions (recipes, pantry, MealDB)
 │   ├── components/
-│   ├── actions/
-│   ├── hooks/
-│   └── lib/
-├── backend/         # API / server
-│   ├── src/
-│   ├── config/
-│   ├── database/
-│   └── types/
+│   ├── lib/
+│   │   ├── db/         # Drizzle schema and database client
+│   │   └── checkUser.js
+│   ├── drizzle/        # SQL migrations
+│   └── scripts/        # migrate.mjs (runs before each build)
 └── README.md
 ```
 
@@ -54,39 +54,36 @@ servd/
 
 ```bash
 git clone https://github.com/RahulGarg-1929/servd.git
-cd servd
-```
-
-### 2) Setup Backend
-
-```bash
-cd backend
+cd servd/frontend
 npm install
 ```
 
-Create environment file:
+### 2) Create a database
+
+Create a free Postgres database at [neon.com](https://neon.com) and copy its **pooled** connection string.
+
+### 3) Add environment variables
 
 ```bash
-cp .env.example .env
+cp .env.example .env.local
 ```
 
-Update `.env` with your local values.
+Fill in `.env.local` with your database URL and your Clerk, Gemini, Unsplash and Arcjet keys.
 
-Run backend:
+### 4) Create the tables and run the app
 
 ```bash
+npm run db:migrate
 npm run dev
 ```
 
-### 3) Setup Frontend
+### Database commands
 
-Open a new terminal:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
+| Command | What it does |
+|---|---|
+| `npm run db:migrate` | Applies migrations (also runs automatically on `npm run build`) |
+| `npm run db:generate` | Creates a new migration after changing `lib/db/schema.js` |
+| `npm run db:studio` | Opens a visual table browser |
 
 ---
 
@@ -96,17 +93,18 @@ This project was built to learn and practice:
 
 - Full-stack folder architecture
 - Building reusable frontend components
-- Connecting frontend to backend APIs
+- Server Actions and a typed SQL schema with Drizzle ORM
+- Database migrations
 - Managing environment variables
-- Organizing backend code with config/database/types modules
+- Integrating AI (Gemini), auth and billing (Clerk), and rate limiting (Arcjet)
 
 ---
 
 ## Current Status
 
-- [x] Frontend and backend setup
-- [x] End-to-end local development structure
-- [ ] Add deployment links
+- [x] Full-stack app with AI features
+- [x] Deployed on Vercel with a Neon Postgres database
+- [x] Add deployment links
 - [ ] Add screenshots
 - [ ] Add tests
 
@@ -118,7 +116,6 @@ This project was built to learn and practice:
 - Improve UI/UX and responsiveness
 - Add error handling and loading states everywhere
 - Add unit/integration tests
-- Deploy frontend and backend
 
 ---
 
