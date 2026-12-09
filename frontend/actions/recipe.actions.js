@@ -1,17 +1,12 @@
 "use server";
 
 import { checkUser } from "@/lib/checkUser";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { freeMealRecommendations, proTierLimit } from "@/lib/arcjet";
-import { request } from "@arcjet/next";
-import { withGeminiRetry } from "@/lib/gemini";
+import { consumeUsage, refundUsage } from "@/lib/usage";
+import { generateText } from "@/lib/gemini";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, recipes, savedRecipes, pantryItems } from "@/lib/db";
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY;
-
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 
 // Helper function to normalize recipe title
 function normalizeTitle(title) {
@@ -131,8 +126,6 @@ export async function getOrGenerateRecipe(formData) {
     // Step 2: Recipe doesn't exist, generate with Gemini
     console.log("🤖 Recipe not found, generating with Gemini...");
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
-
     const prompt = `
 You are a professional chef and recipe expert. Generate a detailed recipe for: "${normalizedTitle}"
 
@@ -202,9 +195,7 @@ Guidelines:
 - Keep total instructions under 12 steps
 `;
 
-    const result = await withGeminiRetry(() => model.generateContent(prompt));
-    const response = await result.response;
-    const text = response.text();
+    const text = await generateText(prompt);
 
     // Parse JSON response
     let recipeData;
@@ -425,33 +416,11 @@ export async function removeRecipeFromCollection(formData) {
 
 // Get recipes based on pantry ingredients
 export async function getRecipesByPantryIngredients() {
+  let usage;
   try {
     const user = await checkUser();
     if (!user) {
       throw new Error("User not authenticated");
-    }
-
-    // ✅ ARCJET RATE LIMIT CHECK
-    const isPro = user.subscriptionTier === "pro";
-    const arcjetClient = isPro ? proTierLimit : freeMealRecommendations;
-
-    // Create a request object for Arcjet
-    const req = await request();
-
-    const decision = await arcjetClient.protect(req, {
-      userId: user.clerkId,
-      requested: 1,
-    });
-
-    if (decision.isDenied()) {
-      if (decision.reason.isRateLimit()) {
-        throw new Error(
-          `Monthly AI recipe limit reached. ${
-            isPro ? "Please contact support." : "Upgrade to Pro!"
-          }`
-        );
-      }
-      throw new Error("Request denied");
     }
 
     // Get user's pantry items
@@ -467,11 +436,20 @@ export async function getRecipesByPantryIngredients() {
       };
     }
 
+    // Enforce the plan's AI suggestion limit (an empty pantry doesn't count)
+    const isPro = user.subscriptionTier === "pro";
+    usage = await consumeUsage(user, "pantry_suggestions");
+    if (!usage.allowed) {
+      throw new Error(
+        `Monthly AI recipe limit reached. ${
+          isPro ? "Please contact support." : "Upgrade to Pro!"
+        }`
+      );
+    }
+
     const ingredients = items.map((item) => item.name).join(", ");
 
     console.log("🥘 Finding recipes for ingredients:", ingredients);
-
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
 
     const prompt = `
 You are a professional chef. Given these available ingredients: ${ingredients}
@@ -500,9 +478,7 @@ Rules:
 - Make recipes realistic and delicious
 `;
 
-    const result = await withGeminiRetry(() => model.generateContent(prompt));
-    const response = await result.response;
-    const text = response.text();
+    const text = await generateText(prompt);
 
     let recipeSuggestions;
     try {
@@ -527,6 +503,7 @@ Rules:
     };
   } catch (error) {
     console.error("❌ Error in getRecipesByPantryIngredients:", error);
+    await refundUsage(usage);
     throw new Error(error.message || "Failed to get recipe suggestions");
   }
 }

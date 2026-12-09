@@ -6,11 +6,11 @@ A full-stack web application built as a learning project by following a YouTube 
 
 Servd is an AI cooking assistant. Snap a photo of your fridge, and it tells you what you can cook.
 
-- **AI pantry scan**: Gemini Vision detects ingredients from a photo
+- **AI pantry scan**: Google Gemma 4 (vision) detects ingredients from a photo
 - **AI recipes**: generates full recipes (with nutrition, tips and substitutions) and suggests meals from your pantry
 - **Recipe browsing**: categories and cuisines from TheMealDB, with images from Unsplash
 - **Saved recipes** and **PDF download**
-- **Free and Pro plans** with Clerk billing and Arcjet rate limits
+- **Free and Pro plans** with Clerk billing and monthly usage limits tracked in Postgres
 
 **Live demo:** https://servd-theta.vercel.app
 
@@ -21,8 +21,8 @@ Servd is an AI cooking assistant. Snap a photo of your fridge, and it tells you 
 - **Framework:** Next.js 16 (App Router, Server Actions), React 19
 - **Database:** Neon (serverless Postgres) with Drizzle ORM
 - **Auth & billing:** Clerk
-- **AI:** Google Gemini
-- **Security & rate limiting:** Arcjet
+- **AI:** Google AI Studio: Gemma 4, with Gemini Flash-Lite as fallback
+- **Security:** Arcjet (bot protection and WAF)
 - **Styling:** Tailwind CSS, shadcn/ui
 - **Hosting:** Vercel
 
@@ -96,7 +96,7 @@ This project was built to learn and practice:
 - Server Actions and a typed SQL schema with Drizzle ORM
 - Database migrations
 - Managing environment variables
-- Integrating AI (Gemini), auth and billing (Clerk), and rate limiting (Arcjet)
+- Integrating AI (Gemma 4 and Gemini via Google AI Studio), auth and billing (Clerk), bot protection (Arcjet), and plan usage limits in Postgres
 
 ---
 
