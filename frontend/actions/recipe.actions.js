@@ -1,16 +1,12 @@
 "use server";
 
 import { checkUser } from "@/lib/checkUser";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { consumeUsage, refundUsage } from "@/lib/usage";
-import { withGeminiRetry } from "@/lib/gemini";
+import { generateText } from "@/lib/gemini";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, recipes, savedRecipes, pantryItems } from "@/lib/db";
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY;
-
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 
 // Helper function to normalize recipe title
 function normalizeTitle(title) {
@@ -130,8 +126,6 @@ export async function getOrGenerateRecipe(formData) {
     // Step 2: Recipe doesn't exist, generate with Gemini
     console.log("🤖 Recipe not found, generating with Gemini...");
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
-
     const prompt = `
 You are a professional chef and recipe expert. Generate a detailed recipe for: "${normalizedTitle}"
 
@@ -201,9 +195,7 @@ Guidelines:
 - Keep total instructions under 12 steps
 `;
 
-    const result = await withGeminiRetry(() => model.generateContent(prompt));
-    const response = await result.response;
-    const text = response.text();
+    const text = await generateText(prompt);
 
     // Parse JSON response
     let recipeData;
@@ -459,8 +451,6 @@ export async function getRecipesByPantryIngredients() {
 
     console.log("🥘 Finding recipes for ingredients:", ingredients);
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
-
     const prompt = `
 You are a professional chef. Given these available ingredients: ${ingredients}
 
@@ -488,9 +478,7 @@ Rules:
 - Make recipes realistic and delicious
 `;
 
-    const result = await withGeminiRetry(() => model.generateContent(prompt));
-    const response = await result.response;
-    const text = response.text();
+    const text = await generateText(prompt);
 
     let recipeSuggestions;
     try {

@@ -1,15 +1,11 @@
 "use server";
 
 import { checkUser } from "@/lib/checkUser";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { consumeUsage, refundUsage } from "@/lib/usage";
-import { withGeminiRetry } from "@/lib/gemini";
+import { generateText } from "@/lib/gemini";
 import { and, desc, eq } from "drizzle-orm";
 import { db, pantryItems } from "@/lib/db";
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 
 // Scan image with Gemini Vision
 export async function scanPantryImage(formData) {
@@ -43,9 +39,6 @@ export async function scanPantryImage(formData) {
     const buffer = Buffer.from(bytes);
     const base64Image = buffer.toString("base64");
 
-    // Call Gemini Vision API
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
-
     const prompt = `
 You are a professional chef and ingredient recognition expert. Analyze this image of a pantry/fridge and identify all visible food ingredients.
 
@@ -67,20 +60,15 @@ Rules:
 - Common pantry staples are acceptable (salt, pepper, oil)
 `;
 
-    const result = await withGeminiRetry(() =>
-      model.generateContent([
-        prompt,
-        {
-          inlineData: {
-            mimeType: imageFile.type,
-            data: base64Image,
-          },
+    const text = await generateText([
+      prompt,
+      {
+        inlineData: {
+          mimeType: imageFile.type,
+          data: base64Image,
         },
-      ])
-    );
-
-    const response = await result.response;
-    const text = response.text();
+      },
+    ]);
 
     // Parse JSON response
     let ingredients;
