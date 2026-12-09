@@ -1,7 +1,8 @@
 const path = require('path');
 
 module.exports = ({ env }) => {
-  const client = env('DATABASE_CLIENT', 'sqlite');
+  // Only the Postgres driver (pg) is installed, so default to it.
+  const client = env('DATABASE_CLIENT', 'postgres');
 
   const connections = {
     mysql: {

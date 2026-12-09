@@ -446,20 +446,22 @@ export async function removeRecipeFromCollection(formData) {
       };
     }
 
-    // Delete saved recipe relation
-    const savedRecipeId = searchData.data[0].id;
-    const deleteResponse = await fetch(
-      `${STRAPI_URL}/api/saved-recipes/${savedRecipeId}`,
-      {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-        },
-      }
-    );
+    // Delete saved recipe relation(s).
+    // Strapi 5 addresses entries by documentId; a numeric id returns 204 but deletes nothing.
+    for (const savedRecipe of searchData.data) {
+      const deleteResponse = await fetch(
+        `${STRAPI_URL}/api/saved-recipes/${savedRecipe.documentId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${STRAPI_API_TOKEN}`,
+          },
+        }
+      );
 
-    if (!deleteResponse.ok) {
-      throw new Error("Failed to remove recipe from collection");
+      if (!deleteResponse.ok) {
+        throw new Error("Failed to remove recipe from collection");
+      }
     }
 
     console.log("✅ Recipe removed from user collection");

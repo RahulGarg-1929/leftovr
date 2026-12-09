@@ -263,6 +263,34 @@ export async function getPantryItems() {
   }
 }
 
+// Make sure a pantry item belongs to the given user before changing it
+async function assertOwnsPantryItem(itemId, userId) {
+  if (!itemId) {
+    throw new Error("Item ID is required");
+  }
+
+  const response = await fetch(
+    `${STRAPI_URL}/api/pantry-items?filters[documentId][$eq]=${encodeURIComponent(
+      itemId
+    )}&filters[owner][id][$eq]=${userId}&fields[0]=documentId`,
+    {
+      headers: {
+        Authorization: `Bearer ${STRAPI_API_TOKEN}`,
+      },
+      cache: "no-store",
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to verify item");
+  }
+
+  const data = await response.json();
+  if (!data.data || data.data.length === 0) {
+    throw new Error("Item not found");
+  }
+}
+
 // Delete pantry item
 export async function deletePantryItem(formData) {
   try {
@@ -272,6 +300,7 @@ export async function deletePantryItem(formData) {
     }
 
     const itemId = formData.get("itemId");
+    await assertOwnsPantryItem(itemId, user.id);
 
     const response = await fetch(`${STRAPI_URL}/api/pantry-items/${itemId}`, {
       method: "DELETE",
@@ -305,6 +334,7 @@ export async function updatePantryItem(formData) {
     const itemId = formData.get("itemId");
     const name = formData.get("name");
     const quantity = formData.get("quantity");
+    await assertOwnsPantryItem(itemId, user.id);
 
     const response = await fetch(`${STRAPI_URL}/api/pantry-items/${itemId}`, {
       method: "PUT",
