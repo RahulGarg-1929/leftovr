@@ -3,6 +3,7 @@
 import { checkUser } from "@/lib/checkUser";
 import { consumeUsage, refundUsage } from "@/lib/usage";
 import { generateText } from "@/lib/gemini";
+import { isMealDbMeal } from "@/lib/mealdb";
 import { UserError, actionError } from "@/lib/errors";
 import {
   RECIPE_CATEGORIES,
@@ -90,8 +91,16 @@ async function fetchRecipeImage(recipeName) {
   }
 }
 
+// The message shown when a user has used up their AI recipes
+function aiRecipeLimitMessage(isPro, limit) {
+  return isPro
+    ? "You've reached today's AI recipe limit. Please try again tomorrow."
+    : `You've used all ${limit} free AI recipes this month. Upgrade to Pro for unlimited AI recipes!`;
+}
+
 // Get or generate recipe details
 export async function getOrGenerateRecipe(formData) {
+  let usage;
   try {
     const user = await requireUser();
 
@@ -126,7 +135,19 @@ export async function getOrGenerateRecipe(formData) {
       };
     }
 
-    // Step 2: Recipe doesn't exist, generate with Gemini
+    // Step 2: Recipe doesn't exist, generate with Gemini.
+    // A new AI recipe counts towards the plan's AI recipe limit, except dishes
+    // from Browse (TheMealDB), so browsing the dashboard never runs out.
+    if (!(await isMealDbMeal(normalizedTitle))) {
+      usage = await consumeUsage(user, "recipe_generation");
+      if (!usage.allowed) {
+        throw new UserError(aiRecipeLimitMessage(isPro, usage.limit), {
+          limitReached: true,
+          isPro,
+        });
+      }
+    }
+
     console.log("🤖 Recipe not found, generating with Gemini...");
 
     const prompt = `
@@ -259,6 +280,7 @@ Guidelines:
 
     // Someone else generated the same recipe at the same moment: use theirs
     if (!createdRecipe) {
+      await refundUsage(usage);
       const recipe = await findRecipeByTitle(normalizedTitle);
       return {
         success: true,
@@ -284,6 +306,7 @@ Guidelines:
       message: "Recipe generated and saved successfully!",
     };
   } catch (error) {
+    await refundUsage(usage); // a failed recipe doesn't count towards the limit
     return actionError(error, "Failed to load recipe. Please try again.");
   }
 }
@@ -381,16 +404,14 @@ export async function getRecipesByPantryIngredients() {
       };
     }
 
-    // Enforce the plan's AI suggestion limit (an empty pantry doesn't count)
+    // Enforce the plan's AI recipe limit (an empty pantry doesn't count)
     const isPro = user.subscriptionTier === "pro";
     usage = await consumeUsage(user, "pantry_suggestions");
     if (!usage.allowed) {
-      throw new UserError(
-        isPro
-          ? "You've reached today's AI recipe limit. Please try again tomorrow."
-          : `You've used all ${usage.limit} free AI recipe suggestions this month. Upgrade to Pro for unlimited suggestions!`,
-        { limitReached: true, isPro }
-      );
+      throw new UserError(aiRecipeLimitMessage(isPro, usage.limit), {
+        limitReached: true,
+        isPro,
+      });
     }
 
     const ingredients = items.map((item) => item.name).join(", ");

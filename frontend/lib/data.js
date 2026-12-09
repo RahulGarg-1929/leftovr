@@ -1,39 +1,40 @@
 import { Camera, BookOpen, ChefHat, Search } from "lucide-react";
 
+// Every number here must match the real plan limits (lib/usage.js) and data
 export const SITE_STATS = [
   { label: "Free Scans", val: "10/mo" },
-  { label: "Recipes Generated", val: "1M+" },
+  { label: "Free AI Recipes", val: "5/mo" },
+  { label: "World Cuisines", val: "60+" },
   { label: "Cost to Start", val: "$0" },
-  { label: "App Store Rating", val: "4.9" },
 ];
 
 export const FEATURES = [
   {
     title: "Scan Your Pantry",
     description:
-      "Photo recognition that actually works. Know what you have instantly.",
+      "Snap a photo of your fridge or pantry and AI lists the ingredients it sees.",
     icon: Camera,
     limit: "10 scans/mo free",
   },
   {
     title: "AI Chef Suggestions",
     description:
-      "Turn random ingredients into a gourmet meal. Zero food waste.",
+      "Get recipe ideas that use what you already have, so less food goes to waste.",
     icon: ChefHat,
-    limit: "5 meals/mo free",
+    limit: "5 AI recipes/mo free",
   },
   {
     title: "Search Any Dish",
     description:
-      "Find any recipe instantly. Filter by cuisine, time, or dietary needs.",
+      "Type any dish for a step-by-step recipe, or browse by category and cuisine.",
     icon: Search,
-    limit: "Unlimited searches",
+    limit: "Unlimited browsing",
   },
   {
     title: "Digital Cookbook",
-    description: "Save your favorites. Export as PDF. Share with family.",
+    description: "Save your favorite recipes and download any of them as a PDF.",
     icon: BookOpen,
-    limit: "3 saves/mo free",
+    limit: "Unlimited saves",
   },
 ];
 
@@ -41,12 +42,12 @@ export const HOW_IT_WORKS_STEPS = [
   {
     step: "01",
     title: "Scan",
-    desc: "Point camera at fridge. AI identifies ingredients.",
+    desc: "Point your camera at the fridge. AI identifies the ingredients.",
   },
   {
     step: "02",
     title: "Select",
-    desc: "Choose a generated recipe based on your mood.",
+    desc: "Pick one of the recipes suggested from what you have.",
   },
   {
     step: "03",

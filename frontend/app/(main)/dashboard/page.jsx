@@ -32,8 +32,7 @@ export default async function DashboardPage() {
             Fresh Recipes, Servd Daily 🔥
           </h1>
           <p className="text-xl text-stone-600 font-light max-w-2xl">
-            Discover thousands of recipes from around the world. Cook, create,
-            and savor.
+            Discover recipes from around the world. Cook, create, and savor.
           </p>
         </div>
 

@@ -28,9 +28,15 @@ describe("emoji helpers", () => {
 describe("landing page copy matches the plan limits", () => {
   it("Free plan limits", () => {
     const scans = USAGE_LIMITS.pantry_scan.free.max;
-    const suggestions = USAGE_LIMITS.pantry_suggestions.free.max;
+    const aiRecipes = USAGE_LIMITS.ai_recipes.free.max;
     expect(SITE_STATS.find((s) => s.label === "Free Scans").val).toBe(`${scans}/mo`);
+    expect(SITE_STATS.find((s) => s.label === "Free AI Recipes").val).toBe(`${aiRecipes}/mo`);
     expect(FEATURES.find((f) => f.title === "Scan Your Pantry").limit).toMatch(new RegExp(`^${scans} `));
-    expect(FEATURES.find((f) => f.title === "AI Chef Suggestions").limit).toMatch(new RegExp(`^${suggestions} `));
+    expect(FEATURES.find((f) => f.title === "AI Chef Suggestions").limit).toMatch(new RegExp(`^${aiRecipes} `));
+  });
+
+  it("makes no claims the app can't back up", () => {
+    const copy = JSON.stringify({ SITE_STATS, FEATURES });
+    expect(copy).not.toMatch(/rating|1M\+|saves\/mo|share with/i);
   });
 });

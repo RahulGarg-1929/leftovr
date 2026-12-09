@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { db, usageEvents } from "@/lib/db";
-import { consumeUsage, refundUsage, USAGE_LIMITS } from "@/lib/usage";
+import { consumeUsage, LIMIT_FOR_KIND, refundUsage, USAGE_LIMITS } from "@/lib/usage";
 import { createUser, hasDb, resetDb } from "./helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -15,9 +15,17 @@ async function addEvents(user, kind, n, ageMs = 0) {
 describe("plan limits", () => {
   it("match the pricing page", () => {
     expect(USAGE_LIMITS.pantry_scan.free).toEqual({ max: 10, windowMs: 30 * DAY });
-    expect(USAGE_LIMITS.pantry_suggestions.free).toEqual({ max: 5, windowMs: 30 * DAY });
+    expect(USAGE_LIMITS.ai_recipes.free).toEqual({ max: 5, windowMs: 30 * DAY });
     expect(USAGE_LIMITS.pantry_scan.pro.max).toBeGreaterThanOrEqual(1000);
-    expect(USAGE_LIMITS.pantry_suggestions.pro.max).toBeGreaterThanOrEqual(1000);
+    expect(USAGE_LIMITS.ai_recipes.pro.max).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("pantry suggestions and new 'How to Cook?' recipes share the AI recipe limit", () => {
+    expect(LIMIT_FOR_KIND).toEqual({
+      pantry_scan: "pantry_scan",
+      pantry_suggestions: "ai_recipes",
+      recipe_generation: "ai_recipes",
+    });
   });
 });
 
@@ -41,10 +49,25 @@ describe.skipIf(!hasDb)("consumeUsage / refundUsage (database)", () => {
     expect((await consumeUsage(user, "pantry_suggestions")).allowed).toBe(false);
   });
 
-  it("counts scans and suggestions separately", async () => {
+  it("counts suggestions and new recipes together (5 in total)", async () => {
+    const user = await createUser("free");
+    await addEvents(user, "pantry_suggestions", 3);
+    expect((await consumeUsage(user, "recipe_generation")).allowed).toBe(true);
+    expect(await consumeUsage(user, "recipe_generation")).toMatchObject({ allowed: true, used: 5 });
+    expect((await consumeUsage(user, "pantry_suggestions")).allowed).toBe(false);
+    expect((await consumeUsage(user, "recipe_generation")).allowed).toBe(false);
+  });
+
+  it("rejects unknown kinds", async () => {
+    const user = await createUser("free");
+    await expect(consumeUsage(user, "teleport")).rejects.toThrow("Unknown usage kind");
+  });
+
+  it("counts scans and AI recipes separately", async () => {
     const user = await createUser("free");
     await addEvents(user, "pantry_scan", 10);
     expect((await consumeUsage(user, "pantry_suggestions")).allowed).toBe(true);
+    expect((await consumeUsage(user, "recipe_generation")).allowed).toBe(true);
   });
 
   it("counts each user separately", async () => {

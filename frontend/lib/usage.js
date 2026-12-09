@@ -1,31 +1,45 @@
-import { and, count, eq, gte, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, usageEvents } from "@/lib/db";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Plan limits per action. Free limits reset on a rolling 30-day window;
-// Pro is effectively unlimited, with a daily cap against abuse.
+// Plan limits. Free limits reset on a rolling 30-day window; Pro is
+// effectively unlimited, with a daily cap against abuse.
 export const USAGE_LIMITS = {
   pantry_scan: {
     free: { max: 10, windowMs: 30 * DAY_MS },
     pro: { max: 1000, windowMs: DAY_MS },
   },
-  pantry_suggestions: {
+  // AI recipes: pantry suggestion runs and new "How to Cook?" recipes share one limit
+  ai_recipes: {
     free: { max: 5, windowMs: 30 * DAY_MS },
     pro: { max: 1000, windowMs: DAY_MS },
   },
 };
 
+// Which limit each kind of use counts towards
+export const LIMIT_FOR_KIND = {
+  pantry_scan: "pantry_scan",
+  pantry_suggestions: "ai_recipes",
+  recipe_generation: "ai_recipes",
+};
+
+const kindsForLimit = (limit) =>
+  Object.keys(LIMIT_FOR_KIND).filter((kind) => LIMIT_FOR_KIND[kind] === limit);
+
 // Records one use of `kind` for the user if they are under their plan's limit.
 // Returns { allowed, used, limit }. Runs in a transaction with a per-user lock
 // so parallel requests can't slip past the limit.
 export async function consumeUsage(user, kind) {
+  const limitName = LIMIT_FOR_KIND[kind];
+  if (!limitName) throw new Error(`Unknown usage kind: ${kind}`);
+
   const tier = user.subscriptionTier === "pro" ? "pro" : "free";
-  const { max, windowMs } = USAGE_LIMITS[kind][tier];
+  const { max, windowMs } = USAGE_LIMITS[limitName][tier];
   const since = new Date(Date.now() - windowMs);
 
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${user.id}, hashtext(${kind}))`);
+    await tx.execute(sql`select pg_advisory_xact_lock(${user.id}, hashtext(${limitName}))`);
 
     const [{ used }] = await tx
       .select({ used: count() })
@@ -33,7 +47,7 @@ export async function consumeUsage(user, kind) {
       .where(
         and(
           eq(usageEvents.userId, user.id),
-          eq(usageEvents.kind, kind),
+          inArray(usageEvents.kind, kindsForLimit(limitName)),
           gte(usageEvents.createdAt, since)
         )
       );

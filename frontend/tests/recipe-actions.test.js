@@ -5,6 +5,9 @@ const auth = vi.hoisted(() => ({ user: null }));
 vi.mock("@/lib/checkUser", () => ({ checkUser: async () => auth.user }));
 const ai = vi.hoisted(() => ({ generateText: vi.fn() }));
 vi.mock("@/lib/gemini", () => ai);
+// Dishes from Browse (TheMealDB) are faked too
+const mealDb = vi.hoisted(() => ({ isMealDbMeal: vi.fn(async () => false) }));
+vi.mock("@/lib/mealdb", () => mealDb);
 
 import { db, pantryItems, recipes, usageEvents } from "@/lib/db";
 import { UserError } from "@/lib/errors";
@@ -46,6 +49,7 @@ describe.skipIf(!hasDb)("recipe actions", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     ai.generateText.mockReset();
+    mealDb.isMealDbMeal.mockReset().mockResolvedValue(false);
     await resetDb();
     user = auth.user = await createUser("free");
   });
@@ -139,6 +143,63 @@ describe.skipIf(!hasDb)("recipe actions", () => {
     });
   });
 
+  describe("AI recipe limit for new recipes", () => {
+    const uses = async () => (await db.select().from(usageEvents)).map((e) => e.kind);
+    const usedUp = (kind = "pantry_suggestions", n = 5) =>
+      db.insert(usageEvents).values(Array.from({ length: n }, () => ({ userId: user.id, kind })));
+
+    it("counts a new 'How to Cook?' recipe as one AI recipe", async () => {
+      ai.generateText.mockResolvedValue(aiRecipe());
+      await getOrGenerateRecipe(form({ recipeName: "Apple Cake" }));
+      expect(await uses()).toEqual(["recipe_generation"]);
+    });
+
+    it("doesn't count recipes that are already saved in the database", async () => {
+      ai.generateText.mockResolvedValue(aiRecipe());
+      await getOrGenerateRecipe(form({ recipeName: "Apple Cake" }));
+      await getOrGenerateRecipe(form({ recipeName: "apple cake" }));
+      expect(await uses()).toHaveLength(1);
+    });
+
+    it("doesn't count dishes from Browse, so browsing never runs out", async () => {
+      mealDb.isMealDbMeal.mockResolvedValue(true);
+      await usedUp();
+      ai.generateText.mockResolvedValue(aiRecipe());
+      expect(await getOrGenerateRecipe(form({ recipeName: "Beef Wellington" }))).toMatchObject({ success: true });
+      expect(mealDb.isMealDbMeal).toHaveBeenCalledWith("Beef Wellington");
+      expect(await uses()).toHaveLength(5);
+    });
+
+    it("blocks a Free user's new recipe once pantry suggestions used up the 5", async () => {
+      await usedUp("pantry_suggestions", 5);
+      const result = await getOrGenerateRecipe(form({ recipeName: "Apple Cake" }));
+      expect(result).toMatchObject({ success: false, limitReached: true, isPro: false });
+      expect(result.error).toMatch(/used all 5 free AI recipes.*Upgrade to Pro/);
+      expect(ai.generateText).not.toHaveBeenCalled();
+      expect(await db.select().from(recipes)).toEqual([]);
+    });
+
+    it("still loads saved recipes for a Free user at the limit", async () => {
+      ai.generateText.mockResolvedValue(aiRecipe());
+      await getOrGenerateRecipe(form({ recipeName: "Apple Cake" }));
+      await usedUp("recipe_generation", 4);
+      expect(await getOrGenerateRecipe(form({ recipeName: "Apple Cake" }))).toMatchObject({ success: true, fromDatabase: true });
+    });
+
+    it("lets Pro users go past 5", async () => {
+      auth.user = { ...user, subscriptionTier: "pro" };
+      await usedUp("recipe_generation", 5);
+      ai.generateText.mockResolvedValue(aiRecipe());
+      expect(await getOrGenerateRecipe(form({ recipeName: "Apple Cake" }))).toMatchObject({ success: true });
+    });
+
+    it("doesn't count a recipe the AI failed to make", async () => {
+      ai.generateText.mockResolvedValue("not a recipe");
+      expect((await getOrGenerateRecipe(form({ recipeName: "Soup" }))).success).toBe(false);
+      expect(await uses()).toEqual([]);
+    });
+  });
+
   describe("saved recipes", () => {
     let recipeId;
     beforeEach(async () => {
@@ -210,12 +271,18 @@ describe.skipIf(!hasDb)("recipe actions", () => {
       expect(await runs()).toBe(1);
     });
 
+    it("shares the 5 with new 'How to Cook?' recipes", async () => {
+      await fillPantry();
+      await db.insert(usageEvents).values(Array.from({ length: 5 }, () => ({ userId: user.id, kind: "recipe_generation" })));
+      expect(await getRecipesByPantryIngredients()).toMatchObject({ success: false, limitReached: true });
+    });
+
     it("blocks a Free user's 6th run with an upgrade message", async () => {
       await fillPantry();
       await db.insert(usageEvents).values(Array.from({ length: 5 }, () => ({ userId: user.id, kind: "pantry_suggestions" })));
       const result = await getRecipesByPantryIngredients();
       expect(result).toMatchObject({ success: false, limitReached: true, isPro: false });
-      expect(result.error).toMatch(/used all 5 free AI recipe suggestions.*Upgrade to Pro/);
+      expect(result.error).toMatch(/used all 5 free AI recipes.*Upgrade to Pro/);
       expect(ai.generateText).not.toHaveBeenCalled();
     });
 

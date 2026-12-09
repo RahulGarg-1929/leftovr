@@ -32,6 +32,7 @@ import { PDFDownloadLink } from "@react-pdf/renderer";
 import { RecipePDF } from "@/components/RecipePDF";
 import { ClockLoader } from "react-spinners";
 import ProLockedSection from "@/components/ProLockedSection";
+import PricingModal from "@/components/PricingModal";
 import { formatCalories } from "@/lib/recipe-helpers";
 
 function RecipeContent() {
@@ -80,10 +81,8 @@ function RecipeContent() {
       setRecipeId(recipeData.recipeId);
       setIsSaved(recipeData.isSaved);
 
-      if (recipeData.fromDatabase) {
-        toast.success("Recipe loaded from database");
-      } else {
-        toast.success("New recipe generated and saved!");
+      if (!recipeData.fromDatabase) {
+        toast.success("New recipe created by our AI chef!");
       }
     }
   }, [recipeData]);
@@ -183,7 +182,7 @@ function RecipeContent() {
             <AlertCircle className="w-10 h-10 text-red-600" />
           </div>
           <h2 className="text-2xl font-bold text-stone-900 mb-2">
-            Failed to load recipe
+            {recipeData?.limitReached ? "AI Recipe Limit Reached" : "Failed to load recipe"}
           </h2>
           <p className="text-stone-600 mb-6 font-light">
             {recipeData?.error ||
@@ -198,12 +197,22 @@ function RecipeContent() {
               <ArrowLeft className="w-4 h-4 mr-2" />
               Go Back
             </Button>
-            <Button
-              onClick={() => window.location.reload()}
-              className="bg-orange-600 hover:bg-orange-700"
-            >
-              Retry
-            </Button>
+            {recipeData?.limitReached ? (
+              !recipeData.isPro && (
+                <PricingModal>
+                  <Button className="bg-orange-600 hover:bg-orange-700">
+                    Upgrade to Pro
+                  </Button>
+                </PricingModal>
+              )
+            ) : (
+              <Button
+                onClick={() => window.location.reload()}
+                className="bg-orange-600 hover:bg-orange-700"
+              >
+                Retry
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -472,7 +481,7 @@ function RecipeContent() {
                           <p className="text-sm text-orange-900 flex items-start gap-2">
                             <Lightbulb className="w-4 h-4 mt-0.5 flex-shrink-0 fill-orange-600" />
                             <span>
-                              <strong className="font-bold">Pro Tip:</strong>{" "}
+                              <strong className="font-bold">Tip:</strong>{" "}
                               {step.tip}
                             </span>
                           </p>

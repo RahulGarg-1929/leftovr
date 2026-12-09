@@ -91,7 +91,8 @@ export const pantryItems = pgTable(
   (t) => [index("pantry_items_owner_idx").on(t.ownerId)]
 );
 
-// One row per metered AI action (pantry scan, pantry recipe suggestions),
+// One row per metered AI action (pantry scan, pantry recipe suggestions,
+// new "How to Cook?" recipe),
 // used to enforce the Free and Pro plan limits
 export const usageEvents = pgTable(
   "usage_events",
@@ -100,7 +101,9 @@ export const usageEvents = pgTable(
     userId: integer("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["pantry_scan", "pantry_suggestions"] }).notNull(),
+    kind: text("kind", {
+      enum: ["pantry_scan", "pantry_suggestions", "recipe_generation"],
+    }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("usage_events_user_kind_created_idx").on(t.userId, t.kind, t.createdAt)]
