@@ -2,8 +2,7 @@
 
 import { checkUser } from "@/lib/checkUser";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { freePantryScans, proTierLimit } from "@/lib/arcjet";
-import { request } from "@arcjet/next";
+import { consumeUsage, refundUsage } from "@/lib/usage";
 import { withGeminiRetry } from "@/lib/gemini";
 import { and, desc, eq } from "drizzle-orm";
 import { db, pantryItems } from "@/lib/db";
@@ -14,42 +13,29 @@ const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 
 // Scan image with Gemini Vision
 export async function scanPantryImage(formData) {
+  let usage;
   try {
     const user = await checkUser();
     if (!user) {
       throw new Error("User not authenticated");
     }
 
-    // Check if user is Pro
-    const isPro = user.subscriptionTier === "pro";
-
-    // Apply Arcjet rate limit based on tier
-    const arcjetClient = isPro ? proTierLimit : freePantryScans;
-
-    // Create a request object for Arcjet
-    const req = await request();
-
-    const decision = await arcjetClient.protect(req, {
-      userId: user.clerkId, // Use clerkId from checkUser
-      requested: 1, // Request 1 token from bucket
-    });
-
-    if (decision.isDenied()) {
-      if (decision.reason.isRateLimit()) {
-        throw new Error(
-          `Monthly scan limit reached. ${
-            isPro
-              ? "Please contact support if you need more scans."
-              : "Upgrade to Pro for unlimited scans!"
-          }`
-        );
-      }
-      throw new Error("Request denied by security system");
-    }
-
     const imageFile = formData.get("image");
     if (!imageFile) {
       throw new Error("No image provided");
+    }
+
+    // Enforce the plan's scan limit
+    const isPro = user.subscriptionTier === "pro";
+    usage = await consumeUsage(user, "pantry_scan");
+    if (!usage.allowed) {
+      throw new Error(
+        `Monthly scan limit reached. ${
+          isPro
+            ? "Please contact support if you need more scans."
+            : "Upgrade to Pro for unlimited scans!"
+        }`
+      );
     }
 
     // Convert image to base64
@@ -123,6 +109,7 @@ Rules:
     };
   } catch (error) {
     console.error("Error scanning pantry:", error);
+    await refundUsage(usage);
     throw new Error(error.message || "Failed to scan image");
   }
 }
