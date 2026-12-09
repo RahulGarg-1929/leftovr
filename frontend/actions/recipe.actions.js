@@ -3,18 +3,30 @@
 import { checkUser } from "@/lib/checkUser";
 import { consumeUsage, refundUsage } from "@/lib/usage";
 import { generateText } from "@/lib/gemini";
+import { UserError, actionError } from "@/lib/errors";
+import {
+  RECIPE_CATEGORIES,
+  RECIPE_CUISINES,
+  lockProContent,
+  normalizeTitle,
+  parseAiJson,
+  parseId,
+  pickAllowed,
+  toInt,
+} from "@/lib/recipe-helpers";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, recipes, savedRecipes, pantryItems } from "@/lib/db";
 
 const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY;
+const MAX_RECIPE_NAME_LENGTH = 100;
 
-// Helper function to normalize recipe title
-function normalizeTitle(title) {
-  return title
-    .trim()
-    .split(" ")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(" ");
+// Every action returns { success: true, ... } or { success: false, error }.
+// See lib/errors.js for why they don't throw.
+
+async function requireUser() {
+  const user = await checkUser();
+  if (!user) throw new UserError("Please sign in to continue.");
+  return user;
 }
 
 // Find a recipe by title, ignoring upper/lower case
@@ -35,15 +47,6 @@ async function isRecipeSaved(userId, recipeId) {
     .where(and(eq(savedRecipes.userId, userId), eq(savedRecipes.recipeId, recipeId)))
     .limit(1);
   return Boolean(row);
-}
-
-// Parse a recipe id coming from the browser
-function parseRecipeId(value) {
-  const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error("Recipe ID is required");
-  }
-  return id;
 }
 
 // Helper function to fetch image from Unsplash
@@ -90,14 +93,14 @@ async function fetchRecipeImage(recipeName) {
 // Get or generate recipe details
 export async function getOrGenerateRecipe(formData) {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
 
-    const recipeName = formData.get("recipeName");
+    const recipeName = String(formData.get("recipeName") ?? "").trim();
     if (!recipeName) {
-      throw new Error("Recipe name is required");
+      throw new UserError("Recipe name is required");
+    }
+    if (recipeName.length > MAX_RECIPE_NAME_LENGTH) {
+      throw new UserError("That recipe name is too long. Please shorten it.");
     }
 
     // Normalize the title (e.g., "apple cake" → "Apple Cake")
@@ -114,7 +117,7 @@ export async function getOrGenerateRecipe(formData) {
 
       return {
         success: true,
-        recipe: existingRecipe,
+        recipe: isPro ? existingRecipe : lockProContent(existingRecipe),
         recipeId: existingRecipe.id,
         isSaved: await isRecipeSaved(user.id, existingRecipe.id),
         fromDatabase: true,
@@ -200,61 +203,27 @@ Guidelines:
     // Parse JSON response
     let recipeData;
     try {
-      const cleanText = text
-        .replace(/```json\n?/g, "")
-        .replace(/```\n?/g, "")
-        .trim();
-      recipeData = JSON.parse(cleanText);
-    } catch (parseError) {
+      recipeData = parseAiJson(text);
+    } catch {
       console.error("Failed to parse Gemini response:", text);
-      throw new Error("Failed to generate recipe. Please try again.");
+      throw new UserError("Failed to generate recipe. Please try again.");
+    }
+    if (
+      !recipeData ||
+      !Array.isArray(recipeData.ingredients) ||
+      !Array.isArray(recipeData.instructions) ||
+      recipeData.instructions.length === 0
+    ) {
+      console.error("Gemini returned an incomplete recipe:", text);
+      throw new UserError("Failed to generate recipe. Please try again.");
     }
 
     // FORCE the title to be our normalized version
     recipeData.title = normalizedTitle;
 
-    // Validate and sanitize category
-    const validCategories = [
-      "breakfast",
-      "lunch",
-      "dinner",
-      "snack",
-      "dessert",
-    ];
-    const category = validCategories.includes(
-      recipeData.category?.toLowerCase()
-    )
-      ? recipeData.category.toLowerCase()
-      : "dinner";
-
-    // Validate and sanitize cuisine
-    const validCuisines = [
-      "italian",
-      "chinese",
-      "mexican",
-      "indian",
-      "american",
-      "thai",
-      "japanese",
-      "mediterranean",
-      "french",
-      "korean",
-      "vietnamese",
-      "spanish",
-      "greek",
-      "turkish",
-      "moroccan",
-      "brazilian",
-      "caribbean",
-      "middle-eastern",
-      "british",
-      "german",
-      "portuguese",
-      "other",
-    ];
-    const cuisine = validCuisines.includes(recipeData.cuisine?.toLowerCase())
-      ? recipeData.cuisine.toLowerCase()
-      : "other";
+    // Keep category and cuisine to the allowed values
+    const category = pickAllowed(recipeData.category, RECIPE_CATEGORIES, "dinner");
+    const cuisine = pickAllowed(recipeData.cuisine, RECIPE_CUISINES, "other");
 
     // Step 3: Fetch image from Unsplash
     console.log("🖼️ Fetching image from Unsplash...");
@@ -266,11 +235,6 @@ Guidelines:
       normalizedTitle
     );
 
-    const toInt = (value) => {
-      const n = parseInt(value, 10);
-      return Number.isFinite(n) ? n : null;
-    };
-
     const [createdRecipe] = await db
       .insert(recipes)
       .values({
@@ -278,8 +242,8 @@ Guidelines:
         description: recipeData.description,
         cuisine,
         category,
-        ingredients: recipeData.ingredients ?? [],
-        instructions: recipeData.instructions ?? [],
+        ingredients: recipeData.ingredients,
+        instructions: recipeData.instructions,
         prepTime: toInt(recipeData.prepTime),
         cookTime: toInt(recipeData.cookTime),
         servings: toInt(recipeData.servings),
@@ -298,7 +262,7 @@ Guidelines:
       const recipe = await findRecipeByTitle(normalizedTitle);
       return {
         success: true,
-        recipe,
+        recipe: isPro ? recipe : lockProContent(recipe),
         recipeId: recipe.id,
         isSaved: await isRecipeSaved(user.id, recipe.id),
         fromDatabase: true,
@@ -311,13 +275,7 @@ Guidelines:
 
     return {
       success: true,
-      recipe: {
-        ...recipeData,
-        title: normalizedTitle,
-        category,
-        cuisine,
-        imageUrl: imageUrl || "",
-      },
+      recipe: isPro ? createdRecipe : lockProContent(createdRecipe),
       recipeId: createdRecipe.id,
       isSaved: false,
       fromDatabase: false,
@@ -326,27 +284,28 @@ Guidelines:
       message: "Recipe generated and saved successfully!",
     };
   } catch (error) {
-    console.error("❌ Error in getOrGenerateRecipe:", error);
-    throw new Error(error.message || "Failed to load recipe");
+    return actionError(error, "Failed to load recipe. Please try again.");
   }
 }
 
 // Save recipe to user's collection (bookmark)
 export async function saveRecipeToCollection(formData) {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
+    const recipeId = parseId(formData.get("recipeId"), "Recipe ID");
 
-    const recipeId = formData.get("recipeId");
-    if (!recipeId) {
-      throw new Error("Recipe ID is required");
+    const [recipe] = await db
+      .select({ id: recipes.id })
+      .from(recipes)
+      .where(eq(recipes.id, recipeId))
+      .limit(1);
+    if (!recipe) {
+      throw new UserError("Recipe not found");
     }
 
     const [savedRecipe] = await db
       .insert(savedRecipes)
-      .values({ userId: user.id, recipeId: parseRecipeId(recipeId) })
+      .values({ userId: user.id, recipeId })
       .onConflictDoNothing()
       .returning();
 
@@ -367,31 +326,20 @@ export async function saveRecipeToCollection(formData) {
       message: "Recipe saved to your collection!",
     };
   } catch (error) {
-    console.error("❌ Error saving recipe to collection:", error);
-    throw new Error(error.message || "Failed to save recipe");
+    return actionError(error, "Failed to save recipe. Please try again.");
   }
 }
 
 // Remove recipe from user's collection (unbookmark)
 export async function removeRecipeFromCollection(formData) {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-
-    const recipeId = formData.get("recipeId");
-    if (!recipeId) {
-      throw new Error("Recipe ID is required");
-    }
+    const user = await requireUser();
+    const recipeId = parseId(formData.get("recipeId"), "Recipe ID");
 
     const removed = await db
       .delete(savedRecipes)
       .where(
-        and(
-          eq(savedRecipes.userId, user.id),
-          eq(savedRecipes.recipeId, parseRecipeId(recipeId))
-        )
+        and(eq(savedRecipes.userId, user.id), eq(savedRecipes.recipeId, recipeId))
       )
       .returning({ id: savedRecipes.id });
 
@@ -409,8 +357,7 @@ export async function removeRecipeFromCollection(formData) {
       message: "Recipe removed from your collection",
     };
   } catch (error) {
-    console.error("❌ Error removing recipe from collection:", error);
-    throw new Error(error.message || "Failed to remove recipe");
+    return actionError(error, "Failed to remove recipe. Please try again.");
   }
 }
 
@@ -418,10 +365,7 @@ export async function removeRecipeFromCollection(formData) {
 export async function getRecipesByPantryIngredients() {
   let usage;
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
 
     // Get user's pantry items
     const items = await db
@@ -432,6 +376,7 @@ export async function getRecipesByPantryIngredients() {
     if (items.length === 0) {
       return {
         success: false,
+        emptyPantry: true,
         message: "Your pantry is empty. Add ingredients first!",
       };
     }
@@ -440,10 +385,11 @@ export async function getRecipesByPantryIngredients() {
     const isPro = user.subscriptionTier === "pro";
     usage = await consumeUsage(user, "pantry_suggestions");
     if (!usage.allowed) {
-      throw new Error(
-        `Monthly AI recipe limit reached. ${
-          isPro ? "Please contact support." : "Upgrade to Pro!"
-        }`
+      throw new UserError(
+        isPro
+          ? "You've reached today's AI recipe limit. Please try again tomorrow."
+          : `You've used all ${usage.limit} free AI recipe suggestions this month. Upgrade to Pro for unlimited suggestions!`,
+        { limitReached: true, isPro }
       );
     }
 
@@ -482,14 +428,16 @@ Rules:
 
     let recipeSuggestions;
     try {
-      const cleanText = text
-        .replace(/```json\n?/g, "")
-        .replace(/```\n?/g, "")
-        .trim();
-      recipeSuggestions = JSON.parse(cleanText);
-    } catch (parseError) {
+      recipeSuggestions = parseAiJson(text);
+    } catch {
+      recipeSuggestions = null;
+    }
+    if (Array.isArray(recipeSuggestions)) {
+      recipeSuggestions = recipeSuggestions.filter((recipe) => recipe?.title);
+    }
+    if (!Array.isArray(recipeSuggestions) || recipeSuggestions.length === 0) {
       console.error("Failed to parse Gemini response:", text);
-      throw new Error(
+      throw new UserError(
         "Failed to generate recipe suggestions. Please try again."
       );
     }
@@ -502,19 +450,15 @@ Rules:
       message: `Found ${recipeSuggestions.length} recipes you can make!`,
     };
   } catch (error) {
-    console.error("❌ Error in getRecipesByPantryIngredients:", error);
-    await refundUsage(usage);
-    throw new Error(error.message || "Failed to get recipe suggestions");
+    await refundUsage(usage); // a failed run doesn't count towards the limit
+    return actionError(error, "Failed to get recipe suggestions. Please try again.");
   }
 }
 
 // Get user's saved recipes
 export async function getSavedRecipes() {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
 
     // Fetch saved recipes, newest first
     const rows = await db
@@ -532,7 +476,6 @@ export async function getSavedRecipes() {
       count: savedList.length,
     };
   } catch (error) {
-    console.error("Error fetching saved recipes:", error);
-    throw new Error(error.message || "Failed to load saved recipes");
+    return actionError(error, "Failed to load saved recipes. Please refresh the page.");
   }
 }

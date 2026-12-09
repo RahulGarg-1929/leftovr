@@ -3,34 +3,49 @@
 import { checkUser } from "@/lib/checkUser";
 import { consumeUsage, refundUsage } from "@/lib/usage";
 import { generateText } from "@/lib/gemini";
+import { UserError, actionError } from "@/lib/errors";
+import { parseAiJson, parseId } from "@/lib/recipe-helpers";
 import { and, desc, eq } from "drizzle-orm";
 import { db, pantryItems } from "@/lib/db";
 
+// Photos are shrunk in the browser before upload; this is the hard cap
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+
+// Every action returns { success: true, ... } or { success: false, error }.
+// See lib/errors.js for why they don't throw.
+
+async function requireUser() {
+  const user = await checkUser();
+  if (!user) throw new UserError("Please sign in to continue.");
+  return user;
+}
 
 // Scan image with Gemini Vision
 export async function scanPantryImage(formData) {
   let usage;
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
 
     const imageFile = formData.get("image");
-    if (!imageFile) {
-      throw new Error("No image provided");
+    if (!imageFile || typeof imageFile === "string" || imageFile.size === 0) {
+      throw new UserError("No image provided");
+    }
+    if (!imageFile.type?.startsWith("image/")) {
+      throw new UserError("Please upload a photo (JPG, PNG or WebP).");
+    }
+    if (imageFile.size > MAX_IMAGE_BYTES) {
+      throw new UserError("That photo is too large. Please use one under 4 MB.");
     }
 
     // Enforce the plan's scan limit
     const isPro = user.subscriptionTier === "pro";
     usage = await consumeUsage(user, "pantry_scan");
     if (!usage.allowed) {
-      throw new Error(
-        `Monthly scan limit reached. ${
-          isPro
-            ? "Please contact support if you need more scans."
-            : "Upgrade to Pro for unlimited scans!"
-        }`
+      throw new UserError(
+        isPro
+          ? "You've reached today's scan limit. Please try again tomorrow."
+          : `You've used all ${usage.limit} free scans this month. Upgrade to Pro for unlimited scans!`,
+        { limitReached: true, isPro }
       );
     }
 
@@ -73,18 +88,17 @@ Rules:
     // Parse JSON response
     let ingredients;
     try {
-      const cleanText = text
-        .replace(/```json\n?/g, "")
-        .replace(/```\n?/g, "")
-        .trim();
-      ingredients = JSON.parse(cleanText);
-    } catch (parseError) {
+      ingredients = parseAiJson(text);
+    } catch {
       console.error("Failed to parse Gemini response:", text);
-      throw new Error("Failed to parse ingredients. Please try again.");
+      throw new UserError("Failed to read ingredients. Please try again.");
     }
 
+    if (Array.isArray(ingredients)) {
+      ingredients = ingredients.filter((item) => item?.name);
+    }
     if (!Array.isArray(ingredients) || ingredients.length === 0) {
-      throw new Error(
+      throw new UserError(
         "No ingredients detected in the image. Please try a clearer photo."
       );
     }
@@ -93,43 +107,41 @@ Rules:
       success: true,
       ingredients: ingredients.slice(0, 20),
       scansLimit: isPro ? "unlimited" : 10,
-      message: `Found ${ingredients.length} ingredients!`,
+      message: `Found ${Math.min(ingredients.length, 20)} ingredients!`,
     };
   } catch (error) {
-    console.error("Error scanning pantry:", error);
-    await refundUsage(usage);
-    throw new Error(error.message || "Failed to scan image");
+    await refundUsage(usage); // a failed scan doesn't count towards the limit
+    return actionError(error, "Failed to scan image. Please try again.");
   }
 }
 
 // Save ingredients to pantry
 export async function saveToPantry(formData) {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
+    const user = await requireUser();
+
+    let ingredients;
+    try {
+      ingredients = JSON.parse(formData.get("ingredients"));
+    } catch {
+      ingredients = null;
     }
 
-    const ingredientsJson = formData.get("ingredients");
-    const ingredients = JSON.parse(ingredientsJson);
+    const rows = (Array.isArray(ingredients) ? ingredients : [])
+      .filter((ingredient) => String(ingredient?.name ?? "").trim())
+      .slice(0, 50)
+      .map((ingredient) => ({
+        name: String(ingredient.name).trim(),
+        quantity: String(ingredient.quantity ?? "").trim(),
+        imageUrl: "",
+        ownerId: user.id,
+      }));
 
-    if (!ingredients || ingredients.length === 0) {
-      throw new Error("No ingredients to save");
+    if (rows.length === 0) {
+      throw new UserError("No ingredients to save");
     }
 
-    const savedItems = await db
-      .insert(pantryItems)
-      .values(
-        ingredients
-          .filter((ingredient) => ingredient?.name)
-          .map((ingredient) => ({
-            name: String(ingredient.name).trim(),
-            quantity: String(ingredient.quantity ?? "").trim(),
-            imageUrl: "",
-            ownerId: user.id,
-          }))
-      )
-      .returning();
+    const savedItems = await db.insert(pantryItems).values(rows).returning();
 
     return {
       success: true,
@@ -137,31 +149,27 @@ export async function saveToPantry(formData) {
       message: `Saved ${savedItems.length} items to your pantry!`,
     };
   } catch (error) {
-    console.error("Error saving to pantry:", error);
-    throw new Error(error.message || "Failed to save items");
+    return actionError(error, "Failed to save items. Please try again.");
   }
 }
 
 // Add pantry item manually
 export async function addPantryItemManually(formData) {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
 
-    const name = formData.get("name");
-    const quantity = formData.get("quantity");
+    const name = String(formData.get("name") ?? "").trim();
+    const quantity = String(formData.get("quantity") ?? "").trim();
 
     if (!name || !quantity) {
-      throw new Error("Name and quantity are required");
+      throw new UserError("Name and quantity are required");
     }
 
     const [item] = await db
       .insert(pantryItems)
       .values({
-        name: name.trim(),
-        quantity: quantity.trim(),
+        name,
+        quantity,
         imageUrl: "",
         ownerId: user.id,
       })
@@ -173,18 +181,14 @@ export async function addPantryItemManually(formData) {
       message: "Item added successfully!",
     };
   } catch (error) {
-    console.error("Error adding item manually:", error);
-    throw new Error(error.message || "Failed to add item");
+    return actionError(error, "Failed to add item. Please try again.");
   }
 }
 
 // Get user's pantry items
 export async function getPantryItems() {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
 
     const items = await db
       .select()
@@ -200,29 +204,16 @@ export async function getPantryItems() {
       scansLimit: isPro ? "unlimited" : 10,
     };
   } catch (error) {
-    console.error("Error fetching pantry:", error);
-    throw new Error(error.message || "Failed to load pantry");
+    return actionError(error, "Failed to load your pantry. Please refresh the page.");
   }
-}
-
-// Parse an item id coming from the browser
-function parseItemId(value) {
-  const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error("Item ID is required");
-  }
-  return id;
 }
 
 // Delete pantry item (only if it belongs to the signed-in user)
 export async function deletePantryItem(formData) {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
 
-    const itemId = parseItemId(formData.get("itemId"));
+    const itemId = parseId(formData.get("itemId"), "Item ID");
 
     const deleted = await db
       .delete(pantryItems)
@@ -230,7 +221,7 @@ export async function deletePantryItem(formData) {
       .returning({ id: pantryItems.id });
 
     if (deleted.length === 0) {
-      throw new Error("Item not found");
+      throw new UserError("Item not found");
     }
 
     return {
@@ -238,25 +229,21 @@ export async function deletePantryItem(formData) {
       message: "Item removed from pantry",
     };
   } catch (error) {
-    console.error("Error deleting item:", error);
-    throw new Error(error.message || "Failed to delete item");
+    return actionError(error, "Failed to delete item. Please try again.");
   }
 }
 
 // Update pantry item (only if it belongs to the signed-in user)
 export async function updatePantryItem(formData) {
   try {
-    const user = await checkUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+    const user = await requireUser();
 
-    const itemId = parseItemId(formData.get("itemId"));
-    const name = formData.get("name")?.trim();
-    const quantity = formData.get("quantity")?.trim();
+    const itemId = parseId(formData.get("itemId"), "Item ID");
+    const name = String(formData.get("name") ?? "").trim();
+    const quantity = String(formData.get("quantity") ?? "").trim();
 
     if (!name) {
-      throw new Error("Name is required");
+      throw new UserError("Name is required");
     }
 
     const [item] = await db
@@ -266,7 +253,7 @@ export async function updatePantryItem(formData) {
       .returning();
 
     if (!item) {
-      throw new Error("Item not found");
+      throw new UserError("Item not found");
     }
 
     return {
@@ -275,7 +262,6 @@ export async function updatePantryItem(formData) {
       message: "Item updated successfully",
     };
   } catch (error) {
-    console.error("Error updating item:", error);
-    throw new Error(error.message || "Failed to update item");
+    return actionError(error, "Failed to update item. Please try again.");
   }
 }

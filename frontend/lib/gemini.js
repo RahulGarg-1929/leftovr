@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { UserError } from "@/lib/errors";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
@@ -11,12 +12,12 @@ const MODELS = [
   { name: "gemini-2.5-flash-lite", config: {} },
 ];
 
-const isTemporary = (message) => /\[(503|429)[^\]]*\]/.test(message);
-const isDailyQuota = (message) => /\[429[^\]]*\]/.test(message) && /per day/i.test(message);
+export const isTemporary = (message) => /\[(503|429)[^\]]*\]/.test(message);
+export const isDailyQuota = (message) => /\[429[^\]]*\]/.test(message) && /per day/i.test(message);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Returns the model's answer text, without any "thinking" parts.
-function answerText(response) {
+export function answerText(response) {
   const parts = response.candidates?.[0]?.content?.parts || [];
   return parts
     .filter((part) => part.text && !part.thought)
@@ -26,8 +27,8 @@ function answerText(response) {
 
 // Generates text from a prompt (a string, or an array of text and image parts).
 // Retries briefly when a model is overloaded, then falls back to the next model.
-// Errors are turned into short messages that are safe to show users; the full
-// Google error is logged on the server.
+// When every model is busy or out of quota, throws a UserError with a short
+// message that is safe to show users; other Google errors are thrown as-is.
 export async function generateText(input, { retries = 1, delayMs = 1500 } = {}) {
   let sawDailyQuota = false;
 
@@ -59,7 +60,7 @@ export async function generateText(input, { retries = 1, delayMs = 1500 } = {}) 
     }
   }
 
-  throw new Error(
+  throw new UserError(
     sawDailyQuota
       ? "Our AI has reached its daily limit. Please try again tomorrow."
       : "Our AI is busy right now. Please try again in a minute."

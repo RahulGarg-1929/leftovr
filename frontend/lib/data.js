@@ -116,7 +116,45 @@ export function getCountryFlag(country) {
     Syrian: "🏛️",
     Uruguayan: "⚽",
     Venezuelan: "🌞",
+    // Cuisines TheMealDB added later
+    Afghan: "🇦🇫",
+    Albanian: "🇦🇱",
+    Andorran: "🇦🇩",
+    Angolan: "🇦🇴",
+    "Antiguan, Barbudan": "🇦🇬",
+    Argentine: "⚽",
+    Armenian: "🇦🇲",
+    Aruban: "🇦🇼",
+    Austrian: "🇦🇹",
+    Azerbaijani: "🇦🇿",
+    Bahamian: "🇧🇸",
+    Bangladeshi: "🇧🇩",
+    Barbadian: "🇧🇧",
+    Belgian: "🧇",
+    Motswana: "🇧🇼",
+    Brazilian: "🇧🇷",
+    Bulgarian: "🇧🇬",
+    Cambodian: "🇰🇭",
+    Caymanian: "🇰🇾",
+    Chilean: "🇨🇱",
+    Colombian: "🇨🇴",
+    "Costa Rican": "🇨🇷",
+    Cuban: "🇨🇺",
+    Danish: "🇩🇰",
+    Dominican: "🇩🇲",
+    Estonian: "🇪🇪",
+    Laotian: "🇱🇦",
+    Slovak: "🏔️",
   };
 
   return emojiMap[country] ?? "🌍";
+}
+
+// URL slug for a cuisine: "Saudi Arabian" -> "saudi-arabian",
+// "Antiguan, Barbudan" -> "antiguan-barbudan"
+export function cuisineSlug(area) {
+  return String(area)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }

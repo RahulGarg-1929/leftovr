@@ -85,6 +85,18 @@ npm run dev
 | `npm run db:generate` | Creates a new migration after changing `lib/db/schema.js` |
 | `npm run db:studio` | Opens a visual table browser |
 
+### Tests
+
+```bash
+npm test
+```
+
+Unit tests live in `frontend/tests`. The ones that use the database (plan limits, pantry and recipe actions) run only when `TEST_DATABASE_URL` points at a throwaway Postgres database, because they wipe its tables:
+
+```bash
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/servd_test npm test
+```
+
 ---
 
 ## Learning Goals

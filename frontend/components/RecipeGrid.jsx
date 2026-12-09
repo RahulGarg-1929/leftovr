@@ -23,7 +23,8 @@ export default function RecipeGrid({
   }, [value]);
 
   const meals = data?.meals || [];
-  const displayName = value?.replace(/-/g, " "); // Convert "saudi-arabian" to "saudi arabian"
+  // Prefer the cuisine's real name ("Antiguan, Barbudan") over its URL slug
+  const displayName = data?.area || value?.replace(/-/g, " ");
 
   return (
     <div className="min-h-screen bg-stone-50 pt-14 pb-16 px-4">

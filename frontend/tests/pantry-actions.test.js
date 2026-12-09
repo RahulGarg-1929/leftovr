@@ -1,0 +1,189 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Signed-in user and AI answers are faked; the database is real
+const auth = vi.hoisted(() => ({ user: null }));
+vi.mock("@/lib/checkUser", () => ({ checkUser: async () => auth.user }));
+const ai = vi.hoisted(() => ({ generateText: vi.fn() }));
+vi.mock("@/lib/gemini", () => ai);
+
+import { eq } from "drizzle-orm";
+import { db, pantryItems, usageEvents } from "@/lib/db";
+import { UserError } from "@/lib/errors";
+import {
+  addPantryItemManually,
+  deletePantryItem,
+  getPantryItems,
+  saveToPantry,
+  scanPantryImage,
+  updatePantryItem,
+} from "@/actions/pantry.actions";
+import { createUser, form, hasDb, resetDb } from "./helpers";
+
+const photo = (type = "image/jpeg", bytes = 1000) => new File([new Uint8Array(bytes)], "fridge.jpg", { type });
+const countScans = async (user) =>
+  (await db.select().from(usageEvents).where(eq(usageEvents.userId, user.id))).length;
+
+describe.skipIf(!hasDb)("pantry actions", () => {
+  let user;
+  beforeEach(async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    ai.generateText.mockReset();
+    await resetDb();
+    user = auth.user = await createUser("free");
+  });
+
+  describe("signed out", () => {
+    it.each([
+      ["getPantryItems", () => getPantryItems()],
+      ["addPantryItemManually", () => addPantryItemManually(form({ name: "Egg", quantity: "2" }))],
+      ["scanPantryImage", () => scanPantryImage(form({ image: photo() }))],
+    ])("%s asks to sign in", async (_, call) => {
+      auth.user = null;
+      expect(await call()).toEqual({ success: false, error: "Please sign in to continue." });
+    });
+  });
+
+  describe("manual add, list, edit, delete", () => {
+    it("adds an item and lists it", async () => {
+      const added = await addPantryItemManually(form({ name: "  Eggs ", quantity: " 12 " }));
+      expect(added).toMatchObject({ success: true, item: { name: "Eggs", quantity: "12" } });
+      const list = await getPantryItems();
+      expect(list).toMatchObject({ success: true, scansLimit: 10 });
+      expect(list.items.map((i) => i.name)).toEqual(["Eggs"]);
+    });
+
+    it("requires a name and quantity", async () => {
+      expect(await addPantryItemManually(form({ name: " ", quantity: "1" }))).toMatchObject({
+        success: false,
+        error: "Name and quantity are required",
+      });
+      expect((await addPantryItemManually(form({ name: "Milk" }))).success).toBe(false);
+    });
+
+    it("lists newest first and shows Pro users 'unlimited'", async () => {
+      await addPantryItemManually(form({ name: "First", quantity: "1" }));
+      await addPantryItemManually(form({ name: "Second", quantity: "1" }));
+      expect((await getPantryItems()).items.map((i) => i.name)).toEqual(["Second", "First"]);
+      auth.user = { ...user, subscriptionTier: "pro" };
+      expect((await getPantryItems()).scansLimit).toBe("unlimited");
+    });
+
+    it("edits an item", async () => {
+      const { item } = await addPantryItemManually(form({ name: "Milk", quantity: "1 L" }));
+      const result = await updatePantryItem(form({ itemId: item.id, name: "Oat milk", quantity: "2 L" }));
+      expect(result).toMatchObject({ success: true, item: { name: "Oat milk", quantity: "2 L" } });
+    });
+
+    it("rejects an edit with an empty name, with a clear message", async () => {
+      const { item } = await addPantryItemManually(form({ name: "Milk", quantity: "1 L" }));
+      expect(await updatePantryItem(form({ itemId: item.id, name: "  ", quantity: "1" }))).toEqual({
+        success: false,
+        error: "Name is required",
+      });
+    });
+
+    it("deletes an item", async () => {
+      const { item } = await addPantryItemManually(form({ name: "Milk", quantity: "1 L" }));
+      expect((await deletePantryItem(form({ itemId: item.id }))).success).toBe(true);
+      expect((await getPantryItems()).items).toEqual([]);
+      expect(await deletePantryItem(form({ itemId: item.id }))).toMatchObject({ error: "Item not found" });
+    });
+
+    it("rejects bad item ids", async () => {
+      expect(await deletePantryItem(form({ itemId: "abc" }))).toMatchObject({ error: "Item ID is required" });
+      expect(await updatePantryItem(form({ name: "x" }))).toMatchObject({ error: "Item ID is required" });
+    });
+
+    it("never lets one user see, edit or delete another user's items", async () => {
+      const { item } = await addPantryItemManually(form({ name: "Mine", quantity: "1" }));
+      auth.user = await createUser("free", "intruder");
+      expect((await getPantryItems()).items).toEqual([]);
+      expect(await updatePantryItem(form({ itemId: item.id, name: "Hacked", quantity: "0" }))).toMatchObject({
+        error: "Item not found",
+      });
+      expect(await deletePantryItem(form({ itemId: item.id }))).toMatchObject({ error: "Item not found" });
+      const [row] = await db.select().from(pantryItems).where(eq(pantryItems.id, item.id));
+      expect(row.name).toBe("Mine");
+    });
+  });
+
+  describe("AI scan", () => {
+    it("returns the ingredients the AI found and counts one scan", async () => {
+      ai.generateText.mockResolvedValue(
+        '```json\n[{"name":"Tomato","quantity":"3","confidence":0.9},{"name":"Egg","quantity":"6","confidence":0.95}]\n```'
+      );
+      const result = await scanPantryImage(form({ image: photo() }));
+      expect(result).toMatchObject({ success: true, scansLimit: 10, message: "Found 2 ingredients!" });
+      expect(result.ingredients.map((i) => i.name)).toEqual(["Tomato", "Egg"]);
+      // The photo is sent to the AI as base64 with its type
+      const [, image] = ai.generateText.mock.calls[0][0];
+      expect(image.inlineData.mimeType).toBe("image/jpeg");
+      expect(await countScans(user)).toBe(1);
+    });
+
+    it("keeps at most 20 ingredients and drops ones without a name", async () => {
+      const many = Array.from({ length: 25 }, (_, i) => ({ name: `Item ${i}`, quantity: "1" }));
+      ai.generateText.mockResolvedValue(JSON.stringify([{ quantity: "1" }, ...many]));
+      const result = await scanPantryImage(form({ image: photo() }));
+      expect(result.ingredients).toHaveLength(20);
+      expect(result.ingredients[0].name).toBe("Item 0");
+    });
+
+    it.each([
+      ["no image", form({}), "No image provided"],
+      ["a non-image file", form({ image: photo("application/pdf") }), "Please upload a photo (JPG, PNG or WebP)."],
+      ["a photo over 4 MB", form({ image: photo("image/jpeg", 4 * 1024 * 1024 + 1) }), "That photo is too large. Please use one under 4 MB."],
+    ])("rejects %s without counting a scan", async (_, data, message) => {
+      expect(await scanPantryImage(data)).toEqual({ success: false, error: message });
+      expect(ai.generateText).not.toHaveBeenCalled();
+      expect(await countScans(user)).toBe(0);
+    });
+
+    it.each([
+      ["the AI is busy", () => Promise.reject(new UserError("Our AI is busy right now. Please try again in a minute.")), "Our AI is busy right now. Please try again in a minute."],
+      ["the AI fails unexpectedly", () => Promise.reject(new Error("[400 Bad Request] bad image")), "Failed to scan image. Please try again."],
+      ["the answer isn't JSON", () => Promise.resolve("I see a fridge"), "Failed to read ingredients. Please try again."],
+      ["nothing is found", () => Promise.resolve("[]"), "No ingredients detected in the image. Please try a clearer photo."],
+    ])("when %s: shows a clear message and doesn't count the scan", async (_, answer, message) => {
+      ai.generateText.mockImplementation(answer);
+      expect(await scanPantryImage(form({ image: photo() }))).toEqual({ success: false, error: message });
+      expect(await countScans(user)).toBe(0);
+    });
+
+    it("blocks a Free user's 11th scan with an upgrade message", async () => {
+      ai.generateText.mockResolvedValue('[{"name":"Egg","quantity":"1"}]');
+      await db.insert(usageEvents).values(Array.from({ length: 10 }, () => ({ userId: user.id, kind: "pantry_scan" })));
+      const result = await scanPantryImage(form({ image: photo() }));
+      expect(result).toMatchObject({ success: false, limitReached: true, isPro: false });
+      expect(result.error).toMatch(/used all 10 free scans.*Upgrade to Pro/);
+      expect(ai.generateText).not.toHaveBeenCalled();
+      expect(await countScans(user)).toBe(10);
+    });
+
+    it("lets a Pro user keep scanning past 10", async () => {
+      auth.user = { ...user, subscriptionTier: "pro" };
+      ai.generateText.mockResolvedValue('[{"name":"Egg","quantity":"1"}]');
+      await db.insert(usageEvents).values(Array.from({ length: 10 }, () => ({ userId: user.id, kind: "pantry_scan" })));
+      expect(await scanPantryImage(form({ image: photo() }))).toMatchObject({ success: true, scansLimit: "unlimited" });
+    });
+  });
+
+  describe("save scanned items", () => {
+    it("saves the reviewed items", async () => {
+      const result = await saveToPantry(
+        form({ ingredients: JSON.stringify([{ name: " Tomato ", quantity: "3" }, { name: "Basil" }]) })
+      );
+      expect(result).toMatchObject({ success: true, message: "Saved 2 items to your pantry!" });
+      expect(result.savedItems.map((i) => [i.name, i.quantity])).toEqual([["Tomato", "3"], ["Basil", ""]]);
+    });
+
+    it.each([
+      ["an empty list", "[]"],
+      ["items without names", '[{"quantity":"1"},{"name":"  "}]'],
+      ["broken JSON", "not json"],
+    ])("rejects %s with a clear message", async (_, ingredients) => {
+      expect(await saveToPantry(form({ ingredients }))).toEqual({ success: false, error: "No ingredients to save" });
+    });
+  });
+});

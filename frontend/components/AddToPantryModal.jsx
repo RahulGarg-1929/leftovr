@@ -21,6 +21,7 @@ import {
   addPantryItemManually,
 } from "@/actions/pantry.actions";
 import { toast } from "sonner";
+import { shrinkImage } from "@/lib/shrink-image";
 
 export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
   const [activeTab, setActiveTab] = useState("scan");
@@ -59,7 +60,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
   const handleScan = async () => {
     if (!selectedImage) return;
     const formData = new FormData();
-    formData.append("image", selectedImage);
+    formData.append("image", await shrinkImage(selectedImage));
     await scanImage(formData);
   };
 

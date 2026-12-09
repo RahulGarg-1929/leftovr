@@ -32,6 +32,7 @@ import { PDFDownloadLink } from "@react-pdf/renderer";
 import { RecipePDF } from "@/components/RecipePDF";
 import { ClockLoader } from "react-spinners";
 import ProLockedSection from "@/components/ProLockedSection";
+import { formatCalories } from "@/lib/recipe-helpers";
 
 function RecipeContent() {
   const searchParams = useSearchParams();
@@ -173,8 +174,6 @@ function RecipeContent() {
     );
   }
 
-  console.log(recipe, recipeData);
-
   // Error state
   if (loadingRecipe === false && !recipe) {
     return (
@@ -187,7 +186,8 @@ function RecipeContent() {
             Failed to load recipe
           </h2>
           <p className="text-stone-600 mb-6 font-light">
-            Something went wrong while loading the recipe. Please try again.
+            {recipeData?.error ||
+              "Something went wrong while loading the recipe. Please try again."}
           </p>
           <div className="flex gap-3 justify-center">
             <Button
@@ -270,15 +270,14 @@ function RecipeContent() {
               <div className="flex items-center gap-2">
                 <Clock className="w-5 h-5 text-orange-600" />
                 <span className="font-medium">
-                  {parseInt(recipe.prepTime) + parseInt(recipe.cookTime)} mins
-                  total
+                  {totalMinutes(recipe)} mins total
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <Users className="w-5 h-5 text-orange-600" />
                 <span className="font-medium">{recipe.servings} servings</span>
               </div>
-              {recipe.nutrition?.calories && (
+              {recipeData.isPro && recipe.nutrition?.calories && (
                 <div className="flex items-center gap-2">
                   <Flame className="w-5 h-5 text-orange-600" />
                   <span className="font-medium">
@@ -317,7 +316,9 @@ function RecipeContent() {
                 )}
               </Button>
               <PDFDownloadLink
-                document={<RecipePDF recipe={recipe} />}
+                document={
+                  <RecipePDF recipe={recipe} includeProContent={recipeData.isPro} />
+                }
                 fileName={`${recipe.title
                   .replace(/\s+/g, "-")
                   .toLowerCase()}.pdf`}
@@ -446,7 +447,7 @@ function RecipeContent() {
               <div>
                 {recipe.instructions.map((step, index) => (
                   <div
-                    key={step.step}
+                    key={index}
                     className={`relative pl-12 pb-8 ${
                       index !== recipe.instructions.length - 1
                         ? "border-l-2 border-orange-300 ml-5"
@@ -567,7 +568,7 @@ function RecipeContent() {
                           :
                         </h3>
                         <div className="flex flex-wrap gap-2">
-                          {sub.alternatives.map((alt, j) => (
+                          {(sub.alternatives || []).map((alt, j) => (
                             <Badge
                               key={j}
                               variant="outline"
@@ -590,11 +591,9 @@ function RecipeContent() {
   );
 }
 
-// AI sometimes returns calories as a sentence ("About 450-550 kcal per serving"):
-// keep just the number or range
-function formatCalories(value) {
-  const match = String(value).match(/\d[\d,.]*(\s*[-–]\s*\d[\d,.]*)?/);
-  return match ? match[0].replace(/\s+/g, "") : value;
+// Prep + cook time, treating a missing value as 0
+function totalMinutes(recipe) {
+  return (parseInt(recipe.prepTime) || 0) + (parseInt(recipe.cookTime) || 0);
 }
 
 export default function RecipePage() {
