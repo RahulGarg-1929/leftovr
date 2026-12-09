@@ -4,10 +4,10 @@ import { checkUser } from "@/lib/checkUser";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { freePantryScans, proTierLimit } from "@/lib/arcjet";
 import { request } from "@arcjet/next";
+import { withGeminiRetry } from "@/lib/gemini";
+import { and, desc, eq } from "drizzle-orm";
+import { db, pantryItems } from "@/lib/db";
 
-const STRAPI_URL =
-  process.env.NEXT_PUBLIC_STRAPI_URL || "http://localhost:1337";
-const STRAPI_API_TOKEN = process.env.STRAPI_API_TOKEN;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
@@ -81,15 +81,17 @@ Rules:
 - Common pantry staples are acceptable (salt, pepper, oil)
 `;
 
-    const result = await model.generateContent([
-      prompt,
-      {
-        inlineData: {
-          mimeType: imageFile.type,
-          data: base64Image,
+    const result = await withGeminiRetry(() =>
+      model.generateContent([
+        prompt,
+        {
+          inlineData: {
+            mimeType: imageFile.type,
+            data: base64Image,
+          },
         },
-      },
-    ]);
+      ])
+    );
 
     const response = await result.response;
     const text = response.text();
@@ -140,30 +142,19 @@ export async function saveToPantry(formData) {
       throw new Error("No ingredients to save");
     }
 
-    // Create pantry items in Strapi
-    const savedItems = [];
-    for (const ingredient of ingredients) {
-      const response = await fetch(`${STRAPI_URL}/api/pantry-items`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-        },
-        body: JSON.stringify({
-          data: {
-            name: ingredient.name,
-            quantity: ingredient.quantity,
+    const savedItems = await db
+      .insert(pantryItems)
+      .values(
+        ingredients
+          .filter((ingredient) => ingredient?.name)
+          .map((ingredient) => ({
+            name: String(ingredient.name).trim(),
+            quantity: String(ingredient.quantity ?? "").trim(),
             imageUrl: "",
-            owner: user.id,
-          },
-        }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        savedItems.push(data.data);
-      }
-    }
+            ownerId: user.id,
+          }))
+      )
+      .returning();
 
     return {
       success: true,
@@ -191,33 +182,19 @@ export async function addPantryItemManually(formData) {
       throw new Error("Name and quantity are required");
     }
 
-    const response = await fetch(`${STRAPI_URL}/api/pantry-items`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-      },
-      body: JSON.stringify({
-        data: {
-          name: name.trim(),
-          quantity: quantity.trim(),
-          imageUrl: "",
-          owner: user.id,
-        },
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("Failed to add item:", errorText);
-      throw new Error("Failed to add item to pantry");
-    }
-
-    const data = await response.json();
+    const [item] = await db
+      .insert(pantryItems)
+      .values({
+        name: name.trim(),
+        quantity: quantity.trim(),
+        imageUrl: "",
+        ownerId: user.id,
+      })
+      .returning();
 
     return {
       success: true,
-      item: data.data,
+      item,
       message: "Item added successfully!",
     };
   } catch (error) {
@@ -234,27 +211,17 @@ export async function getPantryItems() {
       throw new Error("User not authenticated");
     }
 
-    const response = await fetch(
-      `${STRAPI_URL}/api/pantry-items?filters[owner][id][$eq]=${user.id}&sort=createdAt:desc`,
-      {
-        headers: {
-          Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-        },
-        cache: "no-store",
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Failed to fetch pantry items");
-    }
-
-    const data = await response.json();
+    const items = await db
+      .select()
+      .from(pantryItems)
+      .where(eq(pantryItems.ownerId, user.id))
+      .orderBy(desc(pantryItems.createdAt), desc(pantryItems.id));
 
     const isPro = user.subscriptionTier === "pro";
 
     return {
       success: true,
-      items: data.data || [],
+      items,
       scansLimit: isPro ? "unlimited" : 10,
     };
   } catch (error) {
@@ -263,35 +230,16 @@ export async function getPantryItems() {
   }
 }
 
-// Make sure a pantry item belongs to the given user before changing it
-async function assertOwnsPantryItem(itemId, userId) {
-  if (!itemId) {
+// Parse an item id coming from the browser
+function parseItemId(value) {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) {
     throw new Error("Item ID is required");
   }
-
-  const response = await fetch(
-    `${STRAPI_URL}/api/pantry-items?filters[documentId][$eq]=${encodeURIComponent(
-      itemId
-    )}&filters[owner][id][$eq]=${userId}&fields[0]=documentId`,
-    {
-      headers: {
-        Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-      },
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed to verify item");
-  }
-
-  const data = await response.json();
-  if (!data.data || data.data.length === 0) {
-    throw new Error("Item not found");
-  }
+  return id;
 }
 
-// Delete pantry item
+// Delete pantry item (only if it belongs to the signed-in user)
 export async function deletePantryItem(formData) {
   try {
     const user = await checkUser();
@@ -299,18 +247,15 @@ export async function deletePantryItem(formData) {
       throw new Error("User not authenticated");
     }
 
-    const itemId = formData.get("itemId");
-    await assertOwnsPantryItem(itemId, user.id);
+    const itemId = parseItemId(formData.get("itemId"));
 
-    const response = await fetch(`${STRAPI_URL}/api/pantry-items/${itemId}`, {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-      },
-    });
+    const deleted = await db
+      .delete(pantryItems)
+      .where(and(eq(pantryItems.id, itemId), eq(pantryItems.ownerId, user.id)))
+      .returning({ id: pantryItems.id });
 
-    if (!response.ok) {
-      throw new Error("Failed to delete item");
+    if (deleted.length === 0) {
+      throw new Error("Item not found");
     }
 
     return {
@@ -323,7 +268,7 @@ export async function deletePantryItem(formData) {
   }
 }
 
-// Update pantry item
+// Update pantry item (only if it belongs to the signed-in user)
 export async function updatePantryItem(formData) {
   try {
     const user = await checkUser();
@@ -331,34 +276,27 @@ export async function updatePantryItem(formData) {
       throw new Error("User not authenticated");
     }
 
-    const itemId = formData.get("itemId");
-    const name = formData.get("name");
-    const quantity = formData.get("quantity");
-    await assertOwnsPantryItem(itemId, user.id);
+    const itemId = parseItemId(formData.get("itemId"));
+    const name = formData.get("name")?.trim();
+    const quantity = formData.get("quantity")?.trim();
 
-    const response = await fetch(`${STRAPI_URL}/api/pantry-items/${itemId}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-      },
-      body: JSON.stringify({
-        data: {
-          name,
-          quantity,
-        },
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error("Failed to update item");
+    if (!name) {
+      throw new Error("Name is required");
     }
 
-    const data = await response.json();
+    const [item] = await db
+      .update(pantryItems)
+      .set({ name, quantity })
+      .where(and(eq(pantryItems.id, itemId), eq(pantryItems.ownerId, user.id)))
+      .returning();
+
+    if (!item) {
+      throw new Error("Item not found");
+    }
 
     return {
       success: true,
-      item: data.data,
+      item,
       message: "Item updated successfully",
     };
   } catch (error) {

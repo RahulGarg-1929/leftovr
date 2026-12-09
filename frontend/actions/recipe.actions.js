@@ -4,11 +4,11 @@ import { checkUser } from "@/lib/checkUser";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { freeMealRecommendations, proTierLimit } from "@/lib/arcjet";
 import { request } from "@arcjet/next";
+import { withGeminiRetry } from "@/lib/gemini";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { db, recipes, savedRecipes, pantryItems } from "@/lib/db";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const STRAPI_URL =
-  process.env.NEXT_PUBLIC_STRAPI_URL || "http://localhost:1337";
-const STRAPI_API_TOKEN = process.env.STRAPI_API_TOKEN;
 const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY;
 
 const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
@@ -20,6 +20,35 @@ function normalizeTitle(title) {
     .split(" ")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(" ");
+}
+
+// Find a recipe by title, ignoring upper/lower case
+async function findRecipeByTitle(title) {
+  const [recipe] = await db
+    .select()
+    .from(recipes)
+    .where(sql`lower(${recipes.title}) = lower(${title})`)
+    .limit(1);
+  return recipe ?? null;
+}
+
+// Has this user bookmarked this recipe?
+async function isRecipeSaved(userId, recipeId) {
+  const [row] = await db
+    .select({ id: savedRecipes.id })
+    .from(savedRecipes)
+    .where(and(eq(savedRecipes.userId, userId), eq(savedRecipes.recipeId, recipeId)))
+    .limit(1);
+  return Boolean(row);
+}
+
+// Parse a recipe id coming from the browser
+function parseRecipeId(value) {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error("Recipe ID is required");
+  }
+  return id;
 }
 
 // Helper function to fetch image from Unsplash
@@ -83,51 +112,20 @@ export async function getOrGenerateRecipe(formData) {
     const isPro = user.subscriptionTier === "pro";
 
     // Step 1: Check if recipe already exists in DB (case-insensitive search)
-    const searchResponse = await fetch(
-      `${STRAPI_URL}/api/recipes?filters[title][$eqi]=${encodeURIComponent(
-        normalizedTitle
-      )}&populate=*`,
-      {
-        headers: {
-          Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-        },
-        cache: "no-store",
-      }
-    );
+    const existingRecipe = await findRecipeByTitle(normalizedTitle);
 
-    if (searchResponse.ok) {
-      const searchData = await searchResponse.json();
+    if (existingRecipe) {
+      console.log("✅ Recipe found in database:", existingRecipe.id);
 
-      if (searchData.data && searchData.data.length > 0) {
-        console.log("✅ Recipe found in database:", searchData.data[0].id);
-
-        // Check if user has saved this recipe
-        const savedRecipeResponse = await fetch(
-          `${STRAPI_URL}/api/saved-recipes?filters[user][id][$eq]=${user.id}&filters[recipe][id][$eq]=${searchData.data[0].id}`,
-          {
-            headers: {
-              Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-            },
-            cache: "no-store",
-          }
-        );
-
-        let isSaved = false;
-        if (savedRecipeResponse.ok) {
-          const savedData = await savedRecipeResponse.json();
-          isSaved = savedData.data && savedData.data.length > 0;
-        }
-
-        return {
-          success: true,
-          recipe: searchData.data[0],
-          recipeId: searchData.data[0].id,
-          isSaved: isSaved,
-          fromDatabase: true,
-          isPro,
-          message: "Recipe loaded from database",
-        };
-      }
+      return {
+        success: true,
+        recipe: existingRecipe,
+        recipeId: existingRecipe.id,
+        isSaved: await isRecipeSaved(user.id, existingRecipe.id),
+        fromDatabase: true,
+        isPro,
+        message: "Recipe loaded from database",
+      };
     }
 
     // Step 2: Recipe doesn't exist, generate with Gemini
@@ -204,7 +202,7 @@ Guidelines:
 - Keep total instructions under 12 steps
 `;
 
-    const result = await model.generateContent(prompt);
+    const result = await withGeminiRetry(() => model.generateContent(prompt));
     const response = await result.response;
     const text = response.text();
 
@@ -272,48 +270,53 @@ Guidelines:
     const imageUrl = await fetchRecipeImage(normalizedTitle);
 
     // Step 4: Save generated recipe to database
-    const strapiRecipeData = {
-      data: {
-        title: normalizedTitle,
-        description: recipeData.description,
-        cuisine,
-        category,
-        ingredients: recipeData.ingredients,
-        instructions: recipeData.instructions,
-        prepTime: Number(recipeData.prepTime),
-        cookTime: Number(recipeData.cookTime),
-        servings: Number(recipeData.servings),
-        nutrition: recipeData.nutrition,
-        tips: recipeData.tips,
-        substitutions: recipeData.substitutions,
-        imageUrl: imageUrl || "",
-        isPublic: true,
-        author: user.id,
-      },
-    };
-
     console.log(
       "📤 Saving new recipe to database with title:",
       normalizedTitle
     );
 
-    const createRecipeResponse = await fetch(`${STRAPI_URL}/api/recipes`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-      },
-      body: JSON.stringify(strapiRecipeData),
-    });
+    const toInt = (value) => {
+      const n = parseInt(value, 10);
+      return Number.isFinite(n) ? n : null;
+    };
 
-    if (!createRecipeResponse.ok) {
-      const errorText = await createRecipeResponse.text();
-      console.error("❌ Failed to save recipe:", errorText);
-      throw new Error("Failed to save recipe to database");
+    const [createdRecipe] = await db
+      .insert(recipes)
+      .values({
+        title: normalizedTitle,
+        description: recipeData.description,
+        cuisine,
+        category,
+        ingredients: recipeData.ingredients ?? [],
+        instructions: recipeData.instructions ?? [],
+        prepTime: toInt(recipeData.prepTime),
+        cookTime: toInt(recipeData.cookTime),
+        servings: toInt(recipeData.servings),
+        nutrition: recipeData.nutrition,
+        tips: recipeData.tips,
+        substitutions: recipeData.substitutions,
+        imageUrl: imageUrl || "",
+        isPublic: true,
+        authorId: user.id,
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    // Someone else generated the same recipe at the same moment: use theirs
+    if (!createdRecipe) {
+      const recipe = await findRecipeByTitle(normalizedTitle);
+      return {
+        success: true,
+        recipe,
+        recipeId: recipe.id,
+        isSaved: await isRecipeSaved(user.id, recipe.id),
+        fromDatabase: true,
+        isPro,
+        message: "Recipe loaded from database",
+      };
     }
 
-    const createdRecipe = await createRecipeResponse.json();
-    console.log("✅ Recipe saved to database:", createdRecipe.data.id);
+    console.log("✅ Recipe saved to database:", createdRecipe.id);
 
     return {
       success: true,
@@ -324,7 +327,7 @@ Guidelines:
         cuisine,
         imageUrl: imageUrl || "",
       },
-      recipeId: createdRecipe.data.id,
+      recipeId: createdRecipe.id,
       isSaved: false,
       fromDatabase: false,
       recommendationsLimit: isPro ? "unlimited" : 5,
@@ -350,57 +353,26 @@ export async function saveRecipeToCollection(formData) {
       throw new Error("Recipe ID is required");
     }
 
-    // Check if already saved
-    const existingResponse = await fetch(
-      `${STRAPI_URL}/api/saved-recipes?filters[user][id][$eq]=${user.id}&filters[recipe][id][$eq]=${recipeId}`,
-      {
-        headers: {
-          Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-        },
-        cache: "no-store",
-      }
-    );
+    const [savedRecipe] = await db
+      .insert(savedRecipes)
+      .values({ userId: user.id, recipeId: parseRecipeId(recipeId) })
+      .onConflictDoNothing()
+      .returning();
 
-    if (existingResponse.ok) {
-      const existingData = await existingResponse.json();
-      if (existingData.data && existingData.data.length > 0) {
-        return {
-          success: true,
-          alreadySaved: true,
-          message: "Recipe is already in your collection",
-        };
-      }
+    if (!savedRecipe) {
+      return {
+        success: true,
+        alreadySaved: true,
+        message: "Recipe is already in your collection",
+      };
     }
 
-    // Create saved recipe relation
-    const saveResponse = await fetch(`${STRAPI_URL}/api/saved-recipes`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-      },
-      body: JSON.stringify({
-        data: {
-          user: user.id,
-          recipe: recipeId,
-          savedAt: new Date().toISOString(),
-        },
-      }),
-    });
-
-    if (!saveResponse.ok) {
-      const errorText = await saveResponse.text();
-      console.error("❌ Failed to save recipe:", errorText);
-      throw new Error("Failed to save recipe to collection");
-    }
-
-    const savedRecipe = await saveResponse.json();
-    console.log("✅ Recipe saved to user collection:", savedRecipe.data.id);
+    console.log("✅ Recipe saved to user collection:", savedRecipe.id);
 
     return {
       success: true,
       alreadySaved: false,
-      savedRecipe: savedRecipe.data,
+      savedRecipe,
       message: "Recipe saved to your collection!",
     };
   } catch (error) {
@@ -422,46 +394,21 @@ export async function removeRecipeFromCollection(formData) {
       throw new Error("Recipe ID is required");
     }
 
-    // Find saved recipe relation
-    const searchResponse = await fetch(
-      `${STRAPI_URL}/api/saved-recipes?filters[user][id][$eq]=${user.id}&filters[recipe][id][$eq]=${recipeId}`,
-      {
-        headers: {
-          Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-        },
-        cache: "no-store",
-      }
-    );
+    const removed = await db
+      .delete(savedRecipes)
+      .where(
+        and(
+          eq(savedRecipes.userId, user.id),
+          eq(savedRecipes.recipeId, parseRecipeId(recipeId))
+        )
+      )
+      .returning({ id: savedRecipes.id });
 
-    if (!searchResponse.ok) {
-      throw new Error("Failed to find saved recipe");
-    }
-
-    const searchData = await searchResponse.json();
-
-    if (!searchData.data || searchData.data.length === 0) {
+    if (removed.length === 0) {
       return {
         success: true,
         message: "Recipe was not in your collection",
       };
-    }
-
-    // Delete saved recipe relation(s).
-    // Strapi 5 addresses entries by documentId; a numeric id returns 204 but deletes nothing.
-    for (const savedRecipe of searchData.data) {
-      const deleteResponse = await fetch(
-        `${STRAPI_URL}/api/saved-recipes/${savedRecipe.documentId}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-          },
-        }
-      );
-
-      if (!deleteResponse.ok) {
-        throw new Error("Failed to remove recipe from collection");
-      }
     }
 
     console.log("✅ Recipe removed from user collection");
@@ -508,30 +455,19 @@ export async function getRecipesByPantryIngredients() {
     }
 
     // Get user's pantry items
-    const pantryResponse = await fetch(
-      `${STRAPI_URL}/api/pantry-items?filters[owner][id][$eq]=${user.id}`,
-      {
-        headers: {
-          Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-        },
-        cache: "no-store",
-      }
-    );
+    const items = await db
+      .select({ name: pantryItems.name })
+      .from(pantryItems)
+      .where(eq(pantryItems.ownerId, user.id));
 
-    if (!pantryResponse.ok) {
-      throw new Error("Failed to fetch pantry items");
-    }
-
-    const pantryData = await pantryResponse.json();
-
-    if (!pantryData.data || pantryData.data.length === 0) {
+    if (items.length === 0) {
       return {
         success: false,
         message: "Your pantry is empty. Add ingredients first!",
       };
     }
 
-    const ingredients = pantryData.data.map((item) => item.name).join(", ");
+    const ingredients = items.map((item) => item.name).join(", ");
 
     console.log("🥘 Finding recipes for ingredients:", ingredients);
 
@@ -564,7 +500,7 @@ Rules:
 - Make recipes realistic and delicious
 `;
 
-    const result = await model.generateContent(prompt);
+    const result = await withGeminiRetry(() => model.generateContent(prompt));
     const response = await result.response;
     const text = response.text();
 
@@ -603,32 +539,20 @@ export async function getSavedRecipes() {
       throw new Error("User not authenticated");
     }
 
-    // Fetch saved recipes with populated recipe data
-    const response = await fetch(
-      `${STRAPI_URL}/api/saved-recipes?filters[user][id][$eq]=${user.id}&populate[recipe][populate]=*&sort=savedAt:desc`,
-      {
-        headers: {
-          Authorization: `Bearer ${STRAPI_API_TOKEN}`,
-        },
-        cache: "no-store",
-      }
-    );
+    // Fetch saved recipes, newest first
+    const rows = await db
+      .select({ recipe: recipes })
+      .from(savedRecipes)
+      .innerJoin(recipes, eq(savedRecipes.recipeId, recipes.id))
+      .where(eq(savedRecipes.userId, user.id))
+      .orderBy(desc(savedRecipes.savedAt), desc(savedRecipes.id));
 
-    if (!response.ok) {
-      throw new Error("Failed to fetch saved recipes");
-    }
-
-    const data = await response.json();
-
-    // Extract recipes from saved-recipes relations
-    const recipes = data.data
-      .map((savedRecipe) => savedRecipe.recipe)
-      .filter(Boolean); // Remove any null recipes
+    const savedList = rows.map((row) => row.recipe);
 
     return {
       success: true,
-      recipes,
-      count: recipes.length,
+      recipes: savedList,
+      count: savedList.length,
     };
   } catch (error) {
     console.error("Error fetching saved recipes:", error);
