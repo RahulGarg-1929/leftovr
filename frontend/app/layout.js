@@ -10,7 +10,8 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata = {
   title: "Servd - AI Recipes Platform",
-  description: "",
+  description:
+    "Snap a photo of your fridge and Servd's AI suggests recipes from what you have. Browse world cuisines, save favorites and download recipes as PDFs.",
 };
 
 export default function RootLayout({ children }) {

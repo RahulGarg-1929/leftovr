@@ -37,6 +37,16 @@ export default function PantryRecipesPage() {
   const recipes = recipesData?.recipes || [];
   const ingredientsUsed = recipesData?.ingredientsUsed || "";
 
+  // `loading` is null before the first request starts, so treat that as loading too
+  const isLoading = loading !== false;
+  const emptyPantry = !isLoading && recipesData?.emptyPantry;
+  const limitReached = !isLoading && recipesData?.limitReached;
+  const failed =
+    !isLoading &&
+    recipesData?.success === false &&
+    !recipesData.emptyPantry &&
+    !recipesData.limitReached;
+
   return (
     <div className="min-h-screen bg-stone-50 pt-24 pb-16 px-4">
       <div className="container mx-auto max-w-6xl">
@@ -80,7 +90,7 @@ export default function PantryRecipesPage() {
           )}
 
           {/* Usage Stats */}
-          {recipesData !== undefined && (
+          {recipesData?.success && (
             <div className="bg-orange-50 p-4 border-2 border-orange-200 inline-flex items-center gap-3">
               <Sparkles className="w-5 h-5 text-orange-600" />
               <div className="text-sm">
@@ -103,7 +113,7 @@ export default function PantryRecipesPage() {
         </div>
 
         {/* Loading State */}
-        {loading && (
+        {isLoading && (
           <div className="flex flex-col items-center justify-center py-20">
             <Loader2 className="w-12 h-12 text-green-600 animate-spin mb-6" />
             <h2 className="text-2xl font-bold text-stone-900 mb-2">
@@ -116,7 +126,7 @@ export default function PantryRecipesPage() {
         )}
 
         {/* Recipes Grid - Using RecipeCard Component */}
-        {!loading && recipes.length > 0 && (
+        {!isLoading && recipes.length > 0 && (
           <div>
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-2">
@@ -142,7 +152,7 @@ export default function PantryRecipesPage() {
             {/* Refresh Button */}
             <div className="mt-8 text-center">
               <Button
-                onClick={() => fetchSuggestions(new FormData())}
+                onClick={() => fetchSuggestions()}
                 variant="outline"
                 className="border-2 border-stone-900 hover:bg-stone-900 hover:text-white gap-2"
                 disabled={loading}
@@ -164,7 +174,7 @@ export default function PantryRecipesPage() {
         )}
 
         {/* Empty Pantry State */}
-        {!loading && recipes.length === 0 && recipesData?.success === false && (
+        {emptyPantry && (
           <div className="bg-white p-12 text-center border-2 border-dashed border-stone-200">
             <div className="bg-orange-50 w-20 h-20 border-2 border-orange-200 flex items-center justify-center mx-auto mb-6">
               <AlertCircle className="w-10 h-10 text-orange-600" />
@@ -196,25 +206,48 @@ export default function PantryRecipesPage() {
           </div>
         )}
 
+        {/* Something went wrong (e.g. the AI is busy) */}
+        {failed && (
+          <div className="bg-white p-12 text-center border-2 border-dashed border-stone-200">
+            <div className="bg-red-50 w-20 h-20 border-2 border-red-200 flex items-center justify-center mx-auto mb-6">
+              <AlertCircle className="w-10 h-10 text-red-600" />
+            </div>
+            <h3 className="text-2xl font-bold text-stone-900 mb-2">
+              Couldn&apos;t get suggestions
+            </h3>
+            <p className="text-stone-600 mb-8 max-w-md mx-auto font-light">
+              {recipesData.error}
+            </p>
+            <Button
+              onClick={() => fetchSuggestions()}
+              className="bg-orange-600 hover:bg-orange-700 text-white gap-2"
+            >
+              <Sparkles className="w-4 h-4" />
+              Try Again
+            </Button>
+          </div>
+        )}
+
         {/* Rate Limit Reached */}
-        {!loading && recipesData === undefined && (
+        {limitReached && (
           <div className="bg-linear-to-br from-orange-50 to-amber-50 p-12 text-center border-2 border-orange-200">
             <div className="bg-orange-100 w-20 h-20 border-2 border-orange-200 flex items-center justify-center mx-auto mb-6">
               <Sparkles className="w-10 h-10 text-orange-600" />
             </div>
             <h3 className="text-2xl font-bold text-stone-900 mb-2">
-              Monthly Limit Reached
+              {recipesData.isPro ? "Daily Limit Reached" : "Monthly Limit Reached"}
             </h3>
             <p className="text-stone-600 mb-8 max-w-md mx-auto font-light">
-              You&apos;ve used all your AI recipe recommendations this month.
-              Upgrade to Pro for unlimited suggestions!
+              {recipesData.error}
             </p>
-            <PricingModal>
-              <Button className="bg-orange-600 hover:bg-orange-700 text-white gap-2">
-                <Sparkles className="w-4 h-4" />
-                Upgrade to Pro
-              </Button>
-            </PricingModal>
+            {!recipesData.isPro && (
+              <PricingModal>
+                <Button className="bg-orange-600 hover:bg-orange-700 text-white gap-2">
+                  <Sparkles className="w-4 h-4" />
+                  Upgrade to Pro
+                </Button>
+              </PricingModal>
+            )}
           </div>
         )}
       </div>

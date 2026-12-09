@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowRight, Star, Flame, Clock, Users } from "lucide-react";
+import { ArrowRight, Flame, Clock, Users } from "lucide-react";
 import Image from "next/image";
 import { SignUpButton } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ export default async function LandingPage() {
                 className="border-2 border-orange-600 text-orange-700 bg-orange-50 text-sm font-bold mb-6 uppercase tracking-wide"
               >
                 <Flame className="mr-1" />
-                #1 AI Cooking Assistant
+                AI Cooking Assistant
               </Badge>
 
               <h1 className="text-6xl md:text-8xl font-bold mb-6 leading-[0.9] tracking-tight">
@@ -55,8 +55,8 @@ export default async function LandingPage() {
               </Link>
 
               <p className="mt-6 text-sm text-stone-500">
-                <span className="font-bold text-stone-900">10k+ cooks</span>{" "}
-                joined last month
+                <span className="font-bold text-stone-900">Free to start.</span>{" "}
+                No credit card needed.
               </p>
             </div>
 
@@ -74,19 +74,9 @@ export default async function LandingPage() {
               <Card className="absolute bottom-8 left-8 right-8 bg-white/95 backdrop-blur-sm border-2 border-stone-900 py-0">
                 <CardContent className="p-4">
                   <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <h3 className="font-bold text-lg">
-                        Rustic Tomato Basil Pasta
-                      </h3>
-                      <div className="flex gap-0.5 mt-1">
-                        {[...Array(5)].map((_, i) => (
-                          <Star
-                            key={i}
-                            className="w-3 h-3 fill-orange-500 text-orange-500"
-                          />
-                        ))}
-                      </div>
-                    </div>
+                    <h3 className="font-bold text-lg">
+                      Rustic Tomato Basil Pasta
+                    </h3>
                     <Badge
                       variant="outline"
                       className="border-2 border-green-700 bg-green-50 text-green-700 font-bold"

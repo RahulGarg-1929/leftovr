@@ -9,13 +9,15 @@ import {
   getCategories,
   getAreas,
 } from "@/actions/mealdb.actions";
-import { getCategoryEmoji, getCountryFlag } from "@/lib/data";
+import { cuisineSlug, getCategoryEmoji, getCountryFlag } from "@/lib/data";
 
 export default async function DashboardPage() {
   // Fetch data server-side
-  const recipeData = await getRecipeOfTheDay();
-  const categoriesData = await getCategories();
-  const areasData = await getAreas();
+  const [recipeData, categoriesData, areasData] = await Promise.all([
+    getRecipeOfTheDay(),
+    getCategories(),
+    getAreas(),
+  ]);
 
   const recipeOfTheDay = recipeData?.recipe;
   const categories = categoriesData?.categories || [];
@@ -30,8 +32,7 @@ export default async function DashboardPage() {
             Fresh Recipes, Servd Daily 🔥
           </h1>
           <p className="text-xl text-stone-600 font-light max-w-2xl">
-            Discover thousands of recipes from around the world. Cook, create,
-            and savor.
+            Discover recipes from around the world. Cook, create, and savor.
           </p>
         </div>
 
@@ -170,9 +171,7 @@ export default async function DashboardPage() {
             {areas.map((area) => (
               <Link
                 key={area.strArea}
-                href={`/recipes/cuisine/${area.strArea
-                  .toLowerCase()
-                  .replace(/\s+/g, "-")}`}
+                href={`/recipes/cuisine/${cuisineSlug(area.strArea)}`}
               >
                 <div className="bg-stone-50 p-5 border-2 border-stone-200 hover:border-orange-600 hover:shadow-lg transition-all group cursor-pointer">
                   <div className="flex items-center gap-3">

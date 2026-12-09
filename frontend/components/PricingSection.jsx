@@ -42,9 +42,9 @@ export default function PricingSection({ subscriptionTier = "free" }) {
             <ul className="space-y-4">
               {[
                 "10 pantry scans per month",
-                "5 AI meal recommendations",
-                "Standard support",
-                "Standard Recipes",
+                "5 AI recipes per month",
+                "Browse 60+ world cuisines",
+                "Save recipes and download PDFs",
               ].map((item, i) => (
                 <li key={i} className="flex gap-3 text-stone-700">
                   <Check className="h-5 w-5 shrink-0 mt-0.5 text-stone-400" />
@@ -69,7 +69,7 @@ export default function PricingSection({ subscriptionTier = "free" }) {
         {/* Pro Plan */}
         <Card className="relative border-2 border-orange-600 bg-orange-50">
           <Badge className="absolute top-0 right-0 rounded-none rounded-bl-lg bg-orange-600 text-white font-bold uppercase tracking-wide border-none">
-            MOST POPULAR
+            ALL FEATURES
           </Badge>
 
           <CardHeader>
@@ -90,10 +90,10 @@ export default function PricingSection({ subscriptionTier = "free" }) {
               {[
                 "Unlimited pantry scans",
                 "Unlimited AI recipes",
-                "Priority Support",
-                "Recipes with Nutritional analysis",
-                "Chef's Tips & Tricks",
-                "Ingredient Substitutions",
+                "Nutrition facts per serving",
+                "Chef's tips and tricks",
+                "Ingredient substitutions",
+                "Everything in Sous Chef",
               ].map((item, i) => (
                 <li key={i} className="flex gap-3 text-orange-950">
                   <Badge className="bg-orange-200 p-1 rounded-full h-6 w-6 flex items-center justify-center border-none">
@@ -139,6 +139,10 @@ export default function PricingSection({ subscriptionTier = "free" }) {
           </CardFooter>
         </Card>
       </div>
+
+      <p className="mt-8 text-center text-sm text-stone-500">
+        Checkout runs in test mode, so no real payment is taken.
+      </p>
     </div>
   );
 }

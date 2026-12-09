@@ -32,6 +32,8 @@ import { PDFDownloadLink } from "@react-pdf/renderer";
 import { RecipePDF } from "@/components/RecipePDF";
 import { ClockLoader } from "react-spinners";
 import ProLockedSection from "@/components/ProLockedSection";
+import PricingModal from "@/components/PricingModal";
+import { formatCalories } from "@/lib/recipe-helpers";
 
 function RecipeContent() {
   const searchParams = useSearchParams();
@@ -79,10 +81,8 @@ function RecipeContent() {
       setRecipeId(recipeData.recipeId);
       setIsSaved(recipeData.isSaved);
 
-      if (recipeData.fromDatabase) {
-        toast.success("Recipe loaded from database");
-      } else {
-        toast.success("New recipe generated and saved!");
+      if (!recipeData.fromDatabase) {
+        toast.success("New recipe created by our AI chef!");
       }
     }
   }, [recipeData]);
@@ -173,8 +173,6 @@ function RecipeContent() {
     );
   }
 
-  console.log(recipe, recipeData);
-
   // Error state
   if (loadingRecipe === false && !recipe) {
     return (
@@ -184,10 +182,11 @@ function RecipeContent() {
             <AlertCircle className="w-10 h-10 text-red-600" />
           </div>
           <h2 className="text-2xl font-bold text-stone-900 mb-2">
-            Failed to load recipe
+            {recipeData?.limitReached ? "AI Recipe Limit Reached" : "Failed to load recipe"}
           </h2>
           <p className="text-stone-600 mb-6 font-light">
-            Something went wrong while loading the recipe. Please try again.
+            {recipeData?.error ||
+              "Something went wrong while loading the recipe. Please try again."}
           </p>
           <div className="flex gap-3 justify-center">
             <Button
@@ -198,12 +197,22 @@ function RecipeContent() {
               <ArrowLeft className="w-4 h-4 mr-2" />
               Go Back
             </Button>
-            <Button
-              onClick={() => window.location.reload()}
-              className="bg-orange-600 hover:bg-orange-700"
-            >
-              Retry
-            </Button>
+            {recipeData?.limitReached ? (
+              !recipeData.isPro && (
+                <PricingModal>
+                  <Button className="bg-orange-600 hover:bg-orange-700">
+                    Upgrade to Pro
+                  </Button>
+                </PricingModal>
+              )
+            ) : (
+              <Button
+                onClick={() => window.location.reload()}
+                className="bg-orange-600 hover:bg-orange-700"
+              >
+                Retry
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -270,15 +279,14 @@ function RecipeContent() {
               <div className="flex items-center gap-2">
                 <Clock className="w-5 h-5 text-orange-600" />
                 <span className="font-medium">
-                  {parseInt(recipe.prepTime) + parseInt(recipe.cookTime)} mins
-                  total
+                  {totalMinutes(recipe)} mins total
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <Users className="w-5 h-5 text-orange-600" />
                 <span className="font-medium">{recipe.servings} servings</span>
               </div>
-              {recipe.nutrition?.calories && (
+              {recipeData.isPro && recipe.nutrition?.calories && (
                 <div className="flex items-center gap-2">
                   <Flame className="w-5 h-5 text-orange-600" />
                   <span className="font-medium">
@@ -317,7 +325,9 @@ function RecipeContent() {
                 )}
               </Button>
               <PDFDownloadLink
-                document={<RecipePDF recipe={recipe} />}
+                document={
+                  <RecipePDF recipe={recipe} includeProContent={recipeData.isPro} />
+                }
                 fileName={`${recipe.title
                   .replace(/\s+/g, "-")
                   .toLowerCase()}.pdf`}
@@ -446,7 +456,7 @@ function RecipeContent() {
               <div>
                 {recipe.instructions.map((step, index) => (
                   <div
-                    key={step.step}
+                    key={index}
                     className={`relative pl-12 pb-8 ${
                       index !== recipe.instructions.length - 1
                         ? "border-l-2 border-orange-300 ml-5"
@@ -471,7 +481,7 @@ function RecipeContent() {
                           <p className="text-sm text-orange-900 flex items-start gap-2">
                             <Lightbulb className="w-4 h-4 mt-0.5 flex-shrink-0 fill-orange-600" />
                             <span>
-                              <strong className="font-bold">Pro Tip:</strong>{" "}
+                              <strong className="font-bold">Tip:</strong>{" "}
                               {step.tip}
                             </span>
                           </p>
@@ -567,7 +577,7 @@ function RecipeContent() {
                           :
                         </h3>
                         <div className="flex flex-wrap gap-2">
-                          {sub.alternatives.map((alt, j) => (
+                          {(sub.alternatives || []).map((alt, j) => (
                             <Badge
                               key={j}
                               variant="outline"
@@ -590,11 +600,9 @@ function RecipeContent() {
   );
 }
 
-// AI sometimes returns calories as a sentence ("About 450-550 kcal per serving"):
-// keep just the number or range
-function formatCalories(value) {
-  const match = String(value).match(/\d[\d,.]*(\s*[-–]\s*\d[\d,.]*)?/);
-  return match ? match[0].replace(/\s+/g, "") : value;
+// Prep + cook time, treating a missing value as 0
+function totalMinutes(recipe) {
+  return (parseInt(recipe.prepTime) || 0) + (parseInt(recipe.cookTime) || 0);
 }
 
 export default function RecipePage() {

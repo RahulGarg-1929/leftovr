@@ -24,7 +24,7 @@ const styles = StyleSheet.create({
   },
 });
 
-export function RecipePDF({ recipe }) {
+export function RecipePDF({ recipe, includeProContent = false }) {
   return (
     <Document>
       <Page size="A4" style={styles.page}>
@@ -38,7 +38,9 @@ export function RecipePDF({ recipe }) {
             Cuisine: {recipe.cuisine} | Category: {recipe.category}
           </Text>
           <Text>
-            Time: {parseInt(recipe.prepTime) + parseInt(recipe.cookTime)} mins
+            Time:{" "}
+            {(parseInt(recipe.prepTime) || 0) + (parseInt(recipe.cookTime) || 0)}{" "}
+            mins
           </Text>
           <Text>Servings: {recipe.servings}</Text>
         </View>
@@ -56,8 +58,8 @@ export function RecipePDF({ recipe }) {
         {/* Instructions */}
         <View style={styles.section}>
           <Text style={styles.heading}>Instructions</Text>
-          {recipe.instructions.map((step) => (
-            <View key={step.step} style={{ marginBottom: 6 }}>
+          {recipe.instructions.map((step, index) => (
+            <View key={index} style={{ marginBottom: 6 }}>
               <Text>
                 {step.step}. {step.title}
               </Text>
@@ -66,8 +68,8 @@ export function RecipePDF({ recipe }) {
           ))}
         </View>
 
-        {/* Tips */}
-        {recipe.tips?.length > 0 && (
+        {/* Tips (Pro only) */}
+        {includeProContent && recipe.tips?.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.heading}>Chef’s Tips</Text>
             {recipe.tips.map((tip, i) => (
