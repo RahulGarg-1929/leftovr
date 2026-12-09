@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ChefHat,
@@ -17,6 +17,7 @@ import useFetch from "@/hooks/use-fetch";
 import { getRecipesByPantryIngredients } from "@/actions/recipe.actions";
 import RecipeCard from "@/components/RecipeCard";
 import PricingModal from "@/components/PricingModal";
+import AddToPantryModal from "@/components/AddToPantryModal";
 
 export default function PantryRecipesPage() {
   const {
@@ -24,6 +25,7 @@ export default function PantryRecipesPage() {
     data: recipesData,
     fn: fetchSuggestions,
   } = useFetch(getRecipesByPantryIngredients);
+  const [isScanOpen, setIsScanOpen] = useState(false);
 
   console.log(recipesData);
 
@@ -175,12 +177,13 @@ export default function PantryRecipesPage() {
               recipes you can make!
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/pantry/scan">
-                <Button className="bg-orange-600 hover:bg-orange-700 text-white gap-2">
-                  <Sparkles className="w-4 h-4" />
-                  Scan with AI
-                </Button>
-              </Link>
+              <Button
+                onClick={() => setIsScanOpen(true)}
+                className="bg-orange-600 hover:bg-orange-700 text-white gap-2"
+              >
+                <Sparkles className="w-4 h-4" />
+                Scan with AI
+              </Button>
               <Link href="/pantry">
                 <Button
                   variant="outline"
@@ -215,6 +218,11 @@ export default function PantryRecipesPage() {
           </div>
         )}
       </div>
+      <AddToPantryModal
+        isOpen={isScanOpen}
+        onClose={() => setIsScanOpen(false)}
+        onSuccess={() => fetchSuggestions()}
+      />
     </div>
   );
 }

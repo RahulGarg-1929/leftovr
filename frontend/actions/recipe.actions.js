@@ -163,7 +163,7 @@ Return ONLY a valid JSON object with this exact structure (no markdown, no expla
     }
   ],
   "nutrition": {
-    "calories": "calories per serving",
+    "calories": "calories per serving (number only, e.g. 450)",
     "protein": "grams",
     "carbs": "grams",
     "fat": "grams"
