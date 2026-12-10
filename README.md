@@ -9,7 +9,7 @@
 
 An AI cooking assistant that reads your pantry from a photo, suggests meals from what you already have, and writes full step-by-step recipes on demand.
 
-[**Live demo**](https://leftovr.me) · [Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Run it locally](#getting-started)
+[**Live demo**](https://leftovr.me) · [Case study](docs/CASE_STUDY.md) · [Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Run it locally](#getting-started)
 
 [![CI](https://github.com/RahulGarg-1929/leftovr/actions/workflows/ci.yml/badge.svg)](https://github.com/RahulGarg-1929/leftovr/actions/workflows/ci.yml)
 [![Live site](https://img.shields.io/badge/live-leftovr.me-0a7a3f?logo=vercel)](https://leftovr.me)
@@ -79,6 +79,10 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
   </tr>
 </table>
 
+## How it was built
+
+Getting the tutorial version running was the easy part. The interesting work came after: the backend vanishing when a free trial ended, free users getting unlimited AI because the rate limiter failed open, a 20-requests-a-day AI quota, photo scans that hung for up to 87 seconds, and error messages that disappeared in production. **[Read the case study](docs/CASE_STUDY.md)** for each problem and how I solved it.
+
 ## Tech stack
 
 | Layer | Tools |
@@ -91,7 +95,7 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
 | Security | [Arcjet](https://arcjet.com) bot protection and Shield WAF in the request proxy |
 | Monitoring | [Sentry](https://sentry.io) for crashes, failed actions and AI failures, in the browser and on the server |
 | UI | Tailwind CSS 4 with a custom light/dark palette, shadcn/ui (Radix), `next-themes`, lucide icons, `@react-pdf/renderer` |
-| Testing | [Vitest](https://vitest.dev), 140 tests, including Postgres-backed tests for limits and actions |
+| Testing | [Vitest](https://vitest.dev), 213 tests, including 88 Postgres-backed tests for limits and actions |
 | Hosting and CI | Vercel (migrations run on every deploy), GitHub Actions for lint and tests |
 
 ## Architecture
