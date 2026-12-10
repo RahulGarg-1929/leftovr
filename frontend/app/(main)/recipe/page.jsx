@@ -15,7 +15,6 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
-  Download,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -28,10 +27,10 @@ import {
 } from "@/actions/recipe.actions";
 import { toast } from "sonner";
 import Image from "next/image";
-import { PDFDownloadLink } from "@react-pdf/renderer";
-import { RecipePDF } from "@/components/RecipePDF";
+import DownloadPdfButton from "@/components/DownloadPdfButton";
 import { ClockLoader } from "react-spinners";
 import ProLockedSection from "@/components/ProLockedSection";
+import AiWaitHint from "@/components/AiWaitHint";
 import PricingModal from "@/components/PricingModal";
 import { formatCalories } from "@/lib/recipe-helpers";
 
@@ -145,10 +144,12 @@ function RecipeContent() {
     );
   }
 
-  // Loading state
+  // Loading state (each view has its own key, so the recipe replaces the
+  // loader instead of reusing and moving its elements, which counts as a
+  // layout shift)
   if (loadingRecipe === null || loadingRecipe) {
     return (
-      <div className="min-h-screen bg-ink-50 pt-24 pb-16 px-4">
+      <div key="loading" className="min-h-screen bg-ink-50 pt-24 pb-16 px-4">
         <div className="container mx-auto max-w-4xl">
           <div className="text-center py-20">
             <ClockLoader className="mx-auto mb-6" color="#2fae5f" />
@@ -166,6 +167,7 @@ function RecipeContent() {
                   <div className="absolute left-0 top-0 h-full rounded-full bg-linear-to-r from-brand-500 to-saffron-400 animate-slow-fill" />
                 </div>
               </div>
+              <AiWaitHint className="mt-4 text-ink-500" />
             </div>
           </div>
         </div>
@@ -221,7 +223,7 @@ function RecipeContent() {
 
   // Main recipe view
   return (
-    <div className="min-h-screen bg-ink-50 pt-24 pb-16 px-4">
+    <div key="recipe" className="min-h-screen bg-ink-50 pt-24 pb-16 px-4">
       <div className="container mx-auto max-w-5xl">
         {/* Header */}
         <div className="mb-8">
@@ -324,25 +326,10 @@ function RecipeContent() {
                   </>
                 )}
               </Button>
-              <PDFDownloadLink
-                document={
-                  <RecipePDF recipe={recipe} includeProContent={recipeData.isPro} />
-                }
-                fileName={`${recipe.title
-                  .replace(/\s+/g, "-")
-                  .toLowerCase()}.pdf`}
-              >
-                {({ loading }) => (
-                  <Button
-                    variant="outline"
-                    className="border-2 border-brand-500 bg-transparent text-brand-700 hover:bg-brand-50 hover:text-brand-800 gap-2"
-                    disabled={loading}
-                  >
-                    <Download className="w-4 h-4" />
-                    {loading ? "Preparing PDF..." : "Download PDF"}
-                  </Button>
-                )}
-              </PDFDownloadLink>
+              <DownloadPdfButton
+                recipe={recipe}
+                includeProContent={recipeData.isPro}
+              />
             </div>
           </div>
         </div>

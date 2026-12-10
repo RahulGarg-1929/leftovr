@@ -1,14 +1,20 @@
+import { cache } from "react";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { db, users } from "@/lib/db";
 
 // Returns the signed-in user's database row, creating it on first visit
 // and keeping their subscription tier in sync with Clerk billing.
-export const checkUser = async () => {
-  const user = await currentUser();
+//
+// auth() reads the session cookie locally, so the usual case (a returning
+// user) costs one database query. The slower currentUser() call to Clerk's
+// API (~150 ms) is only made on a user's first visit, to fill in their
+// profile. cache() shares the result between the header, the page and
+// actions within one request.
+export const checkUser = cache(async () => {
+  const { userId, has } = await auth();
 
-  if (!user) {
-    console.log("No User found");
+  if (!userId) {
     return null;
   }
 
@@ -18,14 +24,13 @@ export const checkUser = async () => {
   }
 
   // Check if user has Pro plan
-  const { has } = await auth();
   const subscriptionTier = has({ plan: "pro" }) ? "pro" : "free";
 
   try {
     const [existingUser] = await db
       .select()
       .from(users)
-      .where(eq(users.clerkId, user.id))
+      .where(eq(users.clerkId, userId))
       .limit(1);
 
     if (existingUser) {
@@ -39,6 +44,10 @@ export const checkUser = async () => {
 
       return { ...existingUser, subscriptionTier };
     }
+
+    // First visit: get their profile from Clerk
+    const user = await currentUser();
+    if (!user) return null;
 
     const email = user.emailAddresses[0]?.emailAddress || "";
 
@@ -59,7 +68,7 @@ export const checkUser = async () => {
     const [newUser] = await db
       .select()
       .from(users)
-      .where(eq(users.clerkId, user.id))
+      .where(eq(users.clerkId, userId))
       .limit(1);
 
     return newUser ?? null;
@@ -67,4 +76,4 @@ export const checkUser = async () => {
     console.error("❌ Error in checkUser:", error.message);
     return null;
   }
-};
+});
