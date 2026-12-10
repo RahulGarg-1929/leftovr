@@ -40,23 +40,15 @@ export default function PantryPage() {
   } = useFetch(getPantryItems);
 
   // Delete item
-  const {
-    loading: deleting,
-    data: deleteData,
-    fn: deleteItem,
-  } = useFetch(deletePantryItem);
+  const { loading: deleting, fn: deleteItem } = useFetch(deletePantryItem);
 
   // Update item
-  const {
-    loading: updating,
-    data: updateData,
-    fn: updateItem,
-  } = useFetch(updatePantryItem);
+  const { loading: updating, fn: updateItem } = useFetch(updatePantryItem);
 
   // Load items on mount
   useEffect(() => {
     fetchItems();
-  }, []);
+  }, [fetchItems]);
 
   // Update items when data arrives
   useEffect(() => {
@@ -65,28 +57,15 @@ export default function PantryPage() {
     }
   }, [itemsData]);
 
-  // Refresh after delete
-  useEffect(() => {
-    if (deleteData?.success && !deleting) {
-      toast.success("Item removed from pantry");
-      fetchItems();
-    }
-  }, [deleteData]);
-
-  // Refresh after update
-  useEffect(() => {
-    if (updateData?.success) {
-      toast.success("Item updated successfully");
-      setEditingId(null);
-      fetchItems();
-    }
-  }, [updateData]);
-
   // Handle delete
   const handleDelete = async (itemId) => {
     const formData = new FormData();
     formData.append("itemId", itemId);
-    await deleteItem(formData);
+    const result = await deleteItem(formData);
+    if (result?.success) {
+      toast.success("Item removed from pantry");
+      fetchItems();
+    }
   };
 
   // Start editing
@@ -104,7 +83,12 @@ export default function PantryPage() {
     formData.append("itemId", editingId);
     formData.append("name", editValues.name);
     formData.append("quantity", editValues.quantity);
-    await updateItem(formData);
+    const result = await updateItem(formData);
+    if (result?.success) {
+      toast.success("Item updated successfully");
+      setEditingId(null);
+      fetchItems();
+    }
   };
 
   // Cancel edit

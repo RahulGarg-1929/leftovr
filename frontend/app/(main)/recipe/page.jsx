@@ -72,7 +72,7 @@ function RecipeContent() {
       formData.append("recipeName", recipeName);
       fetchRecipe(formData);
     }
-  }, [recipeName]);
+  }, [recipeName, recipe, fetchRecipe]);
 
   // Update recipe when data arrives
   useEffect(() => {
