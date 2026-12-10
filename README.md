@@ -43,6 +43,7 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
 |---|---|
 | 📸 **AI pantry scan** | Upload or take a photo; a vision model lists the ingredients with quantities and a confidence score. You review and edit before anything is saved. |
 | 🍳 **What can I cook?** | Recipe ideas ranked by how well they match your pantry, with the few extras you'd still need. |
+| ⏳ **Use it up** | Pantry items get use-by dates (suggested from typical shelf lives, editable). Food about to go off is flagged in the pantry and on the dashboard, and recipe ideas use it up first while leaving out anything past its date. |
 | 📖 **Recipes on demand** | Type any dish into "How to Cook?" and get ingredients grouped by type, numbered steps with tips, substitutions and nutrition. |
 | 🌍 **Browse the world** | Dishes by category and cuisine from TheMealDB, with a Recipe of the Day on the dashboard. |
 | 🔖 **Save and export** | Keep a personal collection and download any recipe as a PDF. |

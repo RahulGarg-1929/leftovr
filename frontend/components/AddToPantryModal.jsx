@@ -22,12 +22,29 @@ import {
 } from "@/actions/pantry.actions";
 import { toast } from "sonner";
 import { shrinkImage } from "@/lib/shrink-image";
+import {
+  addDays,
+  localDateString,
+  suggestShelfLifeDays,
+} from "@/lib/expiry";
+
+const EMPTY_ITEM = { name: "", quantity: "", expiresAt: "" };
+
+// Hint under the manual "Use by" field, based on our shelf-life table
+function shelfLifeHint(name) {
+  const days = suggestShelfLifeDays(name);
+  if (days === undefined) return "Optional. We'll remind you before it goes off.";
+  if (days === null) return "Long-life item, so no date needed.";
+  return `Usually keeps about ${days === 1 ? "1 day" : `${days} days`}. Change it if yours says otherwise.`;
+}
 
 export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
   const [activeTab, setActiveTab] = useState("scan");
   const [selectedImage, setSelectedImage] = useState(null);
   const [scannedIngredients, setScannedIngredients] = useState([]);
-  const [manualItem, setManualItem] = useState({ name: "", quantity: "" });
+  const [manualItem, setManualItem] = useState(EMPTY_ITEM);
+  // Once the user picks a date themselves, stop suggesting one
+  const [dateTouched, setDateTouched] = useState(false);
 
   // Scan image
   const {
@@ -60,7 +77,14 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
   // Update scanned ingredients when scan completes
   useEffect(() => {
     if (scanData?.success && scanData?.ingredients) {
-      setScannedIngredients(scanData.ingredients);
+      // Pre-fill each item's use-by date from its typical shelf life
+      const today = localDateString();
+      setScannedIngredients(
+        scanData.ingredients.map((item) => ({
+          ...item,
+          expiresAt: item.shelfLifeDays ? addDays(today, item.shelfLifeDays) : "",
+        }))
+      );
       toast.success(`Found ${scanData.ingredients.length} ingredients!`);
     }
   }, [scanData]);
@@ -87,7 +111,8 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
     setActiveTab("scan");
     setSelectedImage(null);
     setScannedIngredients([]);
-    setManualItem({ name: "", quantity: "" });
+    setManualItem(EMPTY_ITEM);
+    setDateTouched(false);
     onClose();
   };
 
@@ -102,13 +127,36 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
     const formData = new FormData();
     formData.append("name", manualItem.name);
     formData.append("quantity", manualItem.quantity);
+    formData.append("expiresAt", manualItem.expiresAt);
     const result = await addManualItem(formData);
     if (result?.success) {
       toast.success("Item added to pantry!");
-      setManualItem({ name: "", quantity: "" });
       handleClose();
       if (onSuccess) onSuccess();
     }
+  };
+
+  // Typing a name suggests a use-by date until the user sets one themselves
+  const handleManualName = (name) => {
+    if (dateTouched) {
+      setManualItem({ ...manualItem, name });
+      return;
+    }
+    const days = suggestShelfLifeDays(name);
+    setManualItem({
+      ...manualItem,
+      name,
+      expiresAt: days ? addDays(localDateString(), days) : "",
+    });
+  };
+
+  // Change one scanned item's use-by date
+  const setScannedDate = (index, expiresAt) => {
+    setScannedIngredients(
+      scannedIngredients.map((item, i) =>
+        i === index ? { ...item, expiresAt } : item
+      )
+    );
   };
 
   // Remove scanned ingredient
@@ -201,9 +249,9 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                   {scannedIngredients.map((ingredient, index) => (
                     <div
                       key={index}
-                      className="flex items-center gap-3 p-4 bg-ink-50 rounded-xl border border-ink-200"
+                      className="flex flex-wrap sm:flex-nowrap items-center gap-3 p-4 bg-ink-50 rounded-xl border border-ink-200"
                     >
-                      <div className="flex-1">
+                      <div className="flex-1 min-w-32">
                         <div className="font-medium text-ink-900">
                           {ingredient.name}
                         </div>
@@ -211,6 +259,16 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                           {ingredient.quantity}
                         </div>
                       </div>
+                      <label className="flex flex-col text-xs text-ink-500">
+                        Use by
+                        <input
+                          type="date"
+                          value={ingredient.expiresAt ?? ""}
+                          onChange={(e) => setScannedDate(index, e.target.value)}
+                          aria-label={`Use-by date for ${ingredient.name}`}
+                          className="mt-0.5 px-2 py-1 rounded-lg bg-surface text-ink-900 border border-ink-200 focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                        />
+                      </label>
                       {ingredient.confidence && (
                         <Badge
                           variant="outline"
@@ -263,9 +321,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                 <input
                   type="text"
                   value={manualItem.name}
-                  onChange={(e) =>
-                    setManualItem({ ...manualItem, name: e.target.value })
-                  }
+                  onChange={(e) => handleManualName(e.target.value)}
                   placeholder="e.g., Chicken breast"
                   className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                   disabled={adding}
@@ -286,6 +342,29 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                   className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                   disabled={adding}
                 />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="manual-expires-at"
+                  className="block text-sm font-medium text-ink-700 mb-2"
+                >
+                  Use by <span className="font-normal text-ink-500">(optional)</span>
+                </label>
+                <input
+                  id="manual-expires-at"
+                  type="date"
+                  value={manualItem.expiresAt}
+                  onChange={(e) => {
+                    setDateTouched(true);
+                    setManualItem({ ...manualItem, expiresAt: e.target.value });
+                  }}
+                  className="w-full px-4 py-3 border border-ink-200 rounded-xl bg-surface text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  disabled={adding}
+                />
+                <p className="mt-1.5 text-xs text-ink-500">
+                  {shelfLifeHint(manualItem.name)}
+                </p>
               </div>
 
               <Button

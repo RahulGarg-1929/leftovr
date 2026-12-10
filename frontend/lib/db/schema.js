@@ -6,6 +6,7 @@ import {
   integer,
   boolean,
   jsonb,
+  date,
   timestamp,
   index,
   uniqueIndex,
@@ -83,6 +84,8 @@ export const pantryItems = pgTable(
     name: text("name").notNull(),
     quantity: text("quantity"),
     imageUrl: text("image_url"),
+    // Optional "use by" day, e.g. "2026-12-14" (see lib/expiry.js)
+    expiresAt: date("expires_at", { mode: "string" }),
     ownerId: integer("owner_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),

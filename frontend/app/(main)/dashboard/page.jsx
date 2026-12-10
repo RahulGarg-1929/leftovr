@@ -10,6 +10,7 @@ import {
   getAreas,
 } from "@/actions/mealdb.actions";
 import { cuisineSlug, getCategoryEmoji, getCountryFlag } from "@/lib/data";
+import UseItUpReminder from "@/components/UseItUpReminder";
 
 export default async function DashboardPage() {
   // Fetch data server-side
@@ -39,6 +40,9 @@ export default async function DashboardPage() {
             Discover recipes from around the world. Cook, create, and savor.
           </p>
         </div>
+
+        {/* Nudge when pantry food is about to go off */}
+        <UseItUpReminder />
 
         {/* Recipe of the Day - Hero Section */}
         {recipeOfTheDay && (

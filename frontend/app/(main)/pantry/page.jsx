@@ -25,11 +25,23 @@ import {
 import { toast } from "sonner";
 import AddToPantryModal from "@/components/AddToPantryModal";
 import PricingModal from "@/components/PricingModal";
+import ExpiryBadge, { CARD_ACCENT } from "@/components/ExpiryBadge";
+import UseItUpPanel from "@/components/UseItUpPanel";
+import {
+  expiryStatus,
+  groupByUrgency,
+  localDateString,
+  sortByExpiry,
+} from "@/lib/expiry";
 
 export default function PantryPage() {
   const [items, setItems] = useState([]);
   const [editingId, setEditingId] = useState(null);
-  const [editValues, setEditValues] = useState({ name: "", quantity: "" });
+  const [editValues, setEditValues] = useState({
+    name: "",
+    quantity: "",
+    expiresAt: "",
+  });
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Fetch pantry items
@@ -57,6 +69,11 @@ export default function PantryPage() {
     }
   }, [itemsData]);
 
+  // Items load in the browser, so this is the user's own local day
+  const today = localDateString();
+  const sortedItems = sortByExpiry(items, today);
+  const { expired, expiringSoon } = groupByUrgency(items, today);
+
   // Handle delete
   const handleDelete = async (itemId) => {
     const formData = new FormData();
@@ -74,6 +91,7 @@ export default function PantryPage() {
     setEditValues({
       name: item.name,
       quantity: item.quantity,
+      expiresAt: item.expiresAt ?? "",
     });
   };
 
@@ -83,6 +101,7 @@ export default function PantryPage() {
     formData.append("itemId", editingId);
     formData.append("name", editValues.name);
     formData.append("quantity", editValues.quantity);
+    formData.append("expiresAt", editValues.expiresAt);
     const result = await updateItem(formData);
     if (result?.success) {
       toast.success("Item updated successfully");
@@ -94,7 +113,7 @@ export default function PantryPage() {
   // Cancel edit
   const cancelEdit = () => {
     setEditingId(null);
-    setEditValues({ name: "", quantity: "" });
+    setEditValues({ name: "", quantity: "", expiresAt: "" });
   };
 
   // Handle modal success (refresh items)
@@ -166,6 +185,11 @@ export default function PantryPage() {
           )}
         </div>
 
+        {/* "Use it up" alert for food that is about to go off */}
+        {!loadingItems && (
+          <UseItUpPanel expiringSoon={expiringSoon} expired={expired} />
+        )}
+
         {/* Quick Action Card - Find Recipes */}
         {items.length > 0 && (
           <Link href="/pantry/recipes" className="block mb-8">
@@ -217,10 +241,12 @@ export default function PantryPage() {
             </div>
 
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {items.map((item) => (
+              {sortedItems.map((item) => (
                 <div
                   key={item.id}
-                  className="bg-surface p-5 rounded-2xl border border-ink-200 hover:border-brand-300 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300"
+                  className={`bg-surface p-5 rounded-2xl border border-ink-200 hover:border-brand-300 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 ${
+                    CARD_ACCENT[expiryStatus(item.expiresAt, today).status] ?? ""
+                  }`}
                 >
                   {editingId === item.id ? (
                     // Edit Mode
@@ -246,6 +272,35 @@ export default function PantryPage() {
                         className="w-full px-3 py-2 rounded-xl bg-surface text-ink-900 border-2 border-ink-200 focus:outline-none focus:border-brand-500 text-sm"
                         placeholder="Quantity"
                       />
+                      <label className="block">
+                        <span className="block text-xs font-medium text-ink-600 mb-1">
+                          Use by (optional)
+                        </span>
+                        <div className="flex gap-2">
+                          <input
+                            type="date"
+                            value={editValues.expiresAt}
+                            onChange={(e) =>
+                              setEditValues({
+                                ...editValues,
+                                expiresAt: e.target.value,
+                              })
+                            }
+                            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface text-ink-900 border-2 border-ink-200 focus:outline-none focus:border-brand-500 text-sm"
+                          />
+                          {editValues.expiresAt && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditValues({ ...editValues, expiresAt: "" })
+                              }
+                              className="px-3 rounded-xl text-xs text-ink-500 hover:text-ink-900 hover:bg-ink-100"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </label>
                       <div className="flex gap-2">
                         <Button
                           size="sm"
@@ -301,8 +356,15 @@ export default function PantryPage() {
                         </div>
                       </div>
 
-                      <div className="text-xs text-ink-400">
-                        Added {new Date(item.createdAt).toLocaleDateString()}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <ExpiryBadge
+                          expiresAt={item.expiresAt}
+                          today={today}
+                          onAddDate={() => startEdit(item)}
+                        />
+                        <span className="text-xs text-ink-400">
+                          Added {new Date(item.createdAt).toLocaleDateString()}
+                        </span>
                       </div>
                     </div>
                   )}

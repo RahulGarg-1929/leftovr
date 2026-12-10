@@ -13,11 +13,15 @@ import {
   addPantryItemManually,
   deletePantryItem,
   getPantryItems,
+  getUseItUpItems,
   saveToPantry,
   scanPantryImage,
   updatePantryItem,
 } from "@/actions/pantry.actions";
+import { addDays } from "@/lib/expiry";
 import { createUser, form, hasDb, resetDb } from "./helpers";
+
+const today = new Date().toISOString().slice(0, 10);
 
 const photo = (type = "image/jpeg", bytes = 1000) => new File([new Uint8Array(bytes)], "fridge.jpg", { type });
 const countScans = async (user) =>
@@ -184,6 +188,96 @@ describe.skipIf(!hasDb)("pantry actions", () => {
       ["broken JSON", "not json"],
     ])("rejects %s with a clear message", async (_, ingredients) => {
       expect(await saveToPantry(form({ ingredients }))).toEqual({ success: false, error: "No ingredients to save" });
+    });
+  });
+  describe("use-by dates", () => {
+    it("adds an item with a use-by date, or without one", async () => {
+      const withDate = await addPantryItemManually(form({ name: "Milk", quantity: "1 L", expiresAt: "2026-12-14" }));
+      expect(withDate.item.expiresAt).toBe("2026-12-14");
+      const noDate = await addPantryItemManually(form({ name: "Rice", quantity: "1 kg", expiresAt: "" }));
+      expect(noDate.item.expiresAt).toBeNull();
+      const oldForm = await addPantryItemManually(form({ name: "Salt", quantity: "1" }));
+      expect(oldForm.item.expiresAt).toBeNull();
+    });
+
+    it("rejects a date that isn't real", async () => {
+      expect(await addPantryItemManually(form({ name: "Milk", quantity: "1", expiresAt: "2026-02-30" }))).toEqual({
+        success: false,
+        error: "Please pick a valid use-by date.",
+      });
+      expect(await db.select().from(pantryItems)).toEqual([]);
+    });
+
+    it("sets, keeps and clears the date when editing", async () => {
+      const { item } = await addPantryItemManually(form({ name: "Milk", quantity: "1 L" }));
+      const set = await updatePantryItem(form({ itemId: item.id, name: "Milk", quantity: "1 L", expiresAt: "2026-12-20" }));
+      expect(set.item.expiresAt).toBe("2026-12-20");
+      // A form without the field leaves the date alone
+      const kept = await updatePantryItem(form({ itemId: item.id, name: "Oat milk", quantity: "1 L" }));
+      expect(kept.item.expiresAt).toBe("2026-12-20");
+      const cleared = await updatePantryItem(form({ itemId: item.id, name: "Oat milk", quantity: "1 L", expiresAt: "" }));
+      expect(cleared.item.expiresAt).toBeNull();
+      expect(await updatePantryItem(form({ itemId: item.id, name: "Milk", expiresAt: "soon" }))).toMatchObject({
+        error: "Please pick a valid use-by date.",
+      });
+    });
+
+    it("saves scanned items with their reviewed dates, dropping bad ones", async () => {
+      const result = await saveToPantry(
+        form({
+          ingredients: JSON.stringify([
+            { name: "Spinach", quantity: "1 bag", expiresAt: "2026-12-13" },
+            { name: "Rice", quantity: "1 kg", expiresAt: "" },
+            { name: "Eggs", quantity: "6", expiresAt: "next week" },
+          ]),
+        })
+      );
+      expect(result.savedItems.map((i) => [i.name, i.expiresAt])).toEqual([
+        ["Spinach", "2026-12-13"],
+        ["Rice", null],
+        ["Eggs", null],
+      ]);
+    });
+
+    it("scan suggests a shelf life: our table first, the AI's guess for the rest", async () => {
+      ai.generateText.mockResolvedValue(
+        JSON.stringify([
+          { name: "Chicken breast", quantity: "500g", shelfLifeDays: 10 },
+          { name: "Rice", quantity: "1 kg", shelfLifeDays: 3 },
+          { name: "Dragon fruit", quantity: "1", shelfLifeDays: 6 },
+          { name: "Mystery jar", quantity: "1" },
+        ])
+      );
+      const result = await scanPantryImage(form({ image: photo() }));
+      expect(result.ingredients.map((i) => [i.name, i.shelfLifeDays])).toEqual([
+        ["Chicken breast", 2],
+        ["Rice", null],
+        ["Dragon fruit", 6],
+        ["Mystery jar", null],
+      ]);
+      expect(ai.generateText.mock.calls[0][0][0]).toContain("shelfLifeDays");
+    });
+
+    it("lists the user's own items that go off within 3 days or already have", async () => {
+      await db.insert(pantryItems).values([
+        { name: "Old milk", expiresAt: addDays(today, -2), ownerId: user.id },
+        { name: "Spinach", expiresAt: addDays(today, 1), ownerId: user.id },
+        { name: "Chicken", expiresAt: today, ownerId: user.id },
+        { name: "Yogurt", expiresAt: addDays(today, 3), ownerId: user.id },
+        { name: "Cheese", expiresAt: addDays(today, 4), ownerId: user.id },
+        { name: "Rice", ownerId: user.id },
+      ]);
+      const neighbour = await createUser("free", "neighbour");
+      await db.insert(pantryItems).values({ name: "Their fish", expiresAt: today, ownerId: neighbour.id });
+
+      const result = await getUseItUpItems({ today });
+      expect(result.success).toBe(true);
+      expect(result.items.map((i) => i.name)).toEqual(["Old milk", "Chicken", "Spinach", "Yogurt"]);
+    });
+
+    it("asks signed-out visitors to sign in", async () => {
+      auth.user = null;
+      expect(await getUseItUpItems()).toEqual({ success: false, error: "Please sign in to continue." });
     });
   });
 });

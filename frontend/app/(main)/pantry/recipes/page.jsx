@@ -9,6 +9,8 @@ import {
   AlertCircle,
   TrendingUp,
   Package,
+  Hourglass,
+  TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -19,6 +21,7 @@ import RecipeCard from "@/components/RecipeCard";
 import AiWaitHint from "@/components/AiWaitHint";
 import PricingModal from "@/components/PricingModal";
 import AddToPantryModal from "@/components/AddToPantryModal";
+import { daysLeftLabel, localDateString } from "@/lib/expiry";
 
 export default function PantryRecipesPage() {
   const {
@@ -28,13 +31,18 @@ export default function PantryRecipesPage() {
   } = useFetch(getRecipesByPantryIngredients);
   const [isScanOpen, setIsScanOpen] = useState(false);
 
+  // The user's local day, so "expiring soon" matches their calendar
+  const loadSuggestions = () => fetchSuggestions({ today: localDateString() });
+
   // Load suggestions on mount
   useEffect(() => {
-    fetchSuggestions();
+    fetchSuggestions({ today: localDateString() });
   }, [fetchSuggestions]);
 
   const recipes = recipesData?.recipes || [];
   const ingredientsUsed = recipesData?.ingredientsUsed || "";
+  const expiringSoon = recipesData?.expiringSoon || [];
+  const skippedExpired = recipesData?.skippedExpired || [];
 
   // `loading` is null before the first request starts, so treat that as loading too
   const isLoading = loading !== false;
@@ -71,6 +79,33 @@ export default function PantryRecipesPage() {
             </div>
           </div>
 
+          {/* Food to use up first */}
+          {!isLoading && expiringSoon.length > 0 && (
+            <div className="animate-rise bg-saffron-400/10 p-4 rounded-3xl border border-saffron-400/70 mb-4">
+              <div className="flex items-start gap-3">
+                <Hourglass className="w-5 h-5 text-ink-900 mt-0.5 shrink-0" />
+                <div>
+                  <h3 className="font-bold text-ink-900 mb-2">
+                    Using up first
+                  </h3>
+                  <ul className="flex flex-wrap gap-2">
+                    {expiringSoon.map((item) => (
+                      <li
+                        key={item.name}
+                        className="inline-flex items-center gap-2 rounded-full border border-saffron-400/70 bg-surface px-3 py-0.5 text-sm text-ink-900"
+                      >
+                        <span className="font-semibold">{item.name}</span>
+                        <span className="text-ink-500">
+                          {daysLeftLabel(item.daysLeft)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Ingredients Used */}
           {ingredientsUsed && (
             <div className="bg-surface p-4 rounded-3xl border border-ink-200 mb-4">
@@ -83,6 +118,12 @@ export default function PantryRecipesPage() {
                   <p className="text-ink-600 text-sm font-light">
                     {ingredientsUsed}
                   </p>
+                  {skippedExpired.length > 0 && (
+                    <p className="mt-2 flex items-start gap-1.5 text-xs text-red-600">
+                      <TriangleAlert className="w-3.5 h-3.5 mt-px shrink-0" />
+                      Left out, past its use-by date: {skippedExpired.join(", ")}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -152,7 +193,7 @@ export default function PantryRecipesPage() {
             {/* Refresh Button */}
             <div className="mt-8 text-center">
               <Button
-                onClick={() => fetchSuggestions()}
+                onClick={loadSuggestions}
                 variant="outline"
                 className="rounded-full border-2 border-ink-300 bg-transparent hover:border-ink-900 hover:bg-ink-900 hover:text-ink-50 gap-2"
                 disabled={loading}
@@ -180,11 +221,14 @@ export default function PantryRecipesPage() {
               <AlertCircle className="w-10 h-10 text-brand-600" />
             </div>
             <h3 className="text-2xl font-bold text-ink-900 mb-2">
-              Your Pantry is Empty
+              {recipesData.allExpired
+                ? "Everything Is Past Its Date"
+                : "Your Pantry is Empty"}
             </h3>
             <p className="text-ink-600 mb-8 max-w-md mx-auto font-light">
-              Add ingredients to your pantry first so we can suggest delicious
-              recipes you can make!
+              {recipesData.allExpired
+                ? "All your pantry items are past their use-by date. Check them and update the dates, or add some fresh ingredients."
+                : "Add ingredients to your pantry first so we can suggest delicious recipes you can make!"}
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button
@@ -219,7 +263,7 @@ export default function PantryRecipesPage() {
               {recipesData.error}
             </p>
             <Button
-              onClick={() => fetchSuggestions()}
+              onClick={loadSuggestions}
               className="bg-primary hover:bg-primary-hover text-white gap-2"
             >
               <Sparkles className="w-4 h-4" />
@@ -254,7 +298,7 @@ export default function PantryRecipesPage() {
       <AddToPantryModal
         isOpen={isScanOpen}
         onClose={() => setIsScanOpen(false)}
-        onSuccess={() => fetchSuggestions()}
+        onSuccess={loadSuggestions}
       />
     </div>
   );
