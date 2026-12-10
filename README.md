@@ -47,7 +47,8 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
 | 📖 **Recipes on demand** | Type any dish into "How to Cook?" and get ingredients grouped by type, numbered steps with tips, substitutions and nutrition. |
 | 🌍 **Browse the world** | Dishes by category and cuisine from TheMealDB, with a Recipe of the Day on the dashboard. |
 | 🔖 **Save and export** | Keep a personal collection and download any recipe as a PDF. |
-| 🌗 **Light and dark mode** | Follows your device setting, with a toggle in the header. Both themes are built from one palette so contrast stays readable. |
+| 🌗 **Light and dark mode** | Follows your device setting, with a toggle in the header. The new theme spreads out in a circle from the toggle (View Transitions API) while the sun morphs into a moon, and it falls back to an instant switch for reduced motion. Both themes are built from one palette so contrast stays readable. |
+| 📲 **Installable app** | A PWA: add it to your phone's home screen or install it on desktop, with app icons, shortcuts to Pantry and Recipes, and a friendly offline page. |
 | 💳 **Free and Pro plans** | Clerk Billing. Plan limits are enforced in Postgres, and Pro-only content (like nutrition) is removed on the server, not just hidden in the UI. Checkout runs in test mode. |
 
 ## Screenshots
@@ -68,6 +69,8 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
 </table>
 
 ### Dark mode
+
+<p align="center"><img src="docs/screenshots/theme-switch.gif" alt="Switching between light and dark mode with a circular reveal" width="720" /></p>
 
 <table>
   <tr>
