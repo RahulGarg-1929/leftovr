@@ -43,7 +43,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
       };
     }
 
-    // For Strapi recipes (saved recipes, search results)
+    // Recipes from our database (saved recipes, search results)
     if (recipe) {
       return {
         title: recipe.title,
