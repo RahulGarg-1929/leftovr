@@ -86,6 +86,8 @@ export const pantryItems = pgTable(
     imageUrl: text("image_url"),
     // Optional "use by" day, e.g. "2026-12-14" (see lib/expiry.js)
     expiresAt: date("expires_at", { mode: "string" }),
+    // Added by "Try a sample pantry", so they can be removed in one click
+    isSample: boolean("is_sample").notNull().default(false),
     ownerId: integer("owner_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),

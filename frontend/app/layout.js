@@ -1,6 +1,6 @@
 import { Inter, Bricolage_Grotesque } from "next/font/google";
 import "./globals.css";
-import { ClerkProvider } from "@clerk/nextjs";
+import { ClerkProvider, SignedIn } from "@clerk/nextjs";
 import { shadcn } from "@clerk/themes";
 import Header from "@/components/Header";
 import { Toaster } from "@/components/ui/sonner";
@@ -9,6 +9,7 @@ import { THEME_COLORS } from "@/lib/theme-colors";
 import Logo from "@/components/Logo";
 import PwaRegister from "@/components/PwaRegister";
 import InstallAppButton from "@/components/InstallAppButton";
+import MobileNav from "@/components/MobileNav";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const bricolage = Bricolage_Grotesque({
@@ -53,7 +54,12 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <ClerkProvider appearance={{ baseTheme: shadcn }}>
+    // After signing in or up from a modal, go to the app, not back to the landing page
+    <ClerkProvider
+      appearance={{ baseTheme: shadcn }}
+      signInFallbackRedirectUrl="/dashboard"
+      signUpFallbackRedirectUrl="/dashboard"
+    >
       <html lang="en" suppressHydrationWarning>
         <body
           className={`${inter.variable} ${bricolage.variable} font-sans`}
@@ -66,7 +72,7 @@ export default function RootLayout({ children }) {
           >
             <Header />
             <main className="min-h-screen">{children}</main>
-            <Toaster richColors />
+            <Toaster richColors mobileOffset={{ bottom: "5.5rem" }} />
             <PwaRegister />
 
             {/* Footer */}
@@ -81,6 +87,11 @@ export default function RootLayout({ children }) {
                 </div>
               </div>
             </footer>
+
+            {/* Phones: the header has no room for the main links */}
+            <SignedIn>
+              <MobileNav />
+            </SignedIn>
           </ThemeProvider>
         </body>
       </html>

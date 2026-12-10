@@ -12,6 +12,9 @@ import {
   Loader2,
   Package,
   Sparkles,
+  Camera,
+  Keyboard,
+  FlaskConical,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -27,6 +30,9 @@ import AddToPantryModal from "@/components/AddToPantryModal";
 import PricingModal from "@/components/PricingModal";
 import ExpiryBadge, { CARD_ACCENT } from "@/components/ExpiryBadge";
 import UseItUpPanel from "@/components/UseItUpPanel";
+import OnboardingTip from "@/components/OnboardingTip";
+import UsageMeter from "@/components/UsageMeter";
+import { addSamplePantry, removeSamplePantry } from "@/actions/onboarding.actions";
 import {
   expiryStatus,
   groupByUrgency,
@@ -43,6 +49,12 @@ export default function PantryPage() {
     expiresAt: "",
   });
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalTab, setModalTab] = useState("scan");
+
+  const openModal = (tab = "scan") => {
+    setModalTab(tab);
+    setIsModalOpen(true);
+  };
 
   // Fetch pantry items
   const {
@@ -56,6 +68,10 @@ export default function PantryPage() {
 
   // Update item
   const { loading: updating, fn: updateItem } = useFetch(updatePantryItem);
+
+  // Sample pantry for trying the app without a photo (no AI, no credits)
+  const { loading: addingSample, fn: addSample } = useFetch(addSamplePantry);
+  const { loading: removingSample, fn: removeSample } = useFetch(removeSamplePantry);
 
   // Load items on mount
   useEffect(() => {
@@ -73,6 +89,25 @@ export default function PantryPage() {
   const today = localDateString();
   const sortedItems = sortByExpiry(items, today);
   const { expired, expiringSoon } = groupByUrgency(items, today);
+  const sampleCount = items.filter((item) => item.isSample).length;
+  // The one-time use-by tip points at the first item that has a date
+  const tipItemId = sortedItems.find((item) => item.expiresAt)?.id;
+
+  const handleAddSample = async () => {
+    const result = await addSample({ today: localDateString() });
+    if (result?.success) {
+      toast.success(result.message);
+      fetchItems();
+    }
+  };
+
+  const handleRemoveSample = async () => {
+    const result = await removeSample();
+    if (result?.success) {
+      toast.success(result.message);
+      fetchItems();
+    }
+  };
 
   // Handle delete
   const handleDelete = async (itemId) => {
@@ -141,7 +176,7 @@ export default function PantryPage() {
 
             {/* Add to Pantry Button - Desktop */}
             <Button
-              onClick={() => setIsModalOpen(true)}
+              onClick={() => openModal("scan")}
               className="hidden md:flex bg-primary hover:bg-primary-hover text-white gap-2"
               size="lg"
             >
@@ -152,7 +187,7 @@ export default function PantryPage() {
 
           {/* Add to Pantry Button - Mobile (Full Width) */}
           <Button
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => openModal("scan")}
             className="md:hidden w-full bg-primary hover:bg-primary-hover text-white gap-2 mb-4"
             size="lg"
           >
@@ -160,30 +195,33 @@ export default function PantryPage() {
             Add to Pantry
           </Button>
 
-          {/* Usage Stats */}
-          {itemsData?.scansLimit !== undefined && (
-            <div className="bg-surface py-3 px-4 rounded-3xl border border-ink-200 inline-flex items-center gap-3">
-              <Sparkles className="w-5 h-5 text-brand-600" />
-              <div className="text-sm">
-                {itemsData.scansLimit === "unlimited" ? (
-                  <>
-                    <span className="font-bold text-brand-600">∞</span>
-                    <span className="text-ink-500">
-                      {" "}
-                      Unlimited AI scans (Pro Plan)
-                    </span>
-                  </>
-                ) : (
-                  <PricingModal>
-                    <span className="text-ink-500 cursor-pointer">
-                      Upgrade to Pro for unlimited Pantry scans
-                    </span>
-                  </PricingModal>
-                )}
-              </div>
-            </div>
-          )}
+          {/* How much of the plan is left */}
+          {itemsData?.usage && <UsageMeter usage={itemsData.usage} />}
         </div>
+
+        {/* Sample pantry notice, with a one-click way out */}
+        {!loadingItems && sampleCount > 0 && (
+          <div className="animate-rise mb-6 flex flex-col sm:flex-row sm:items-center gap-3 rounded-3xl border border-saffron-400/70 bg-saffron-400/10 p-4">
+            <div className="flex flex-1 items-start gap-3">
+              <FlaskConical className="mt-0.5 size-5 shrink-0 text-ink-900" aria-hidden="true" />
+              <p className="text-sm text-ink-700">
+                <span className="font-bold text-ink-900">You&apos;re trying a sample pantry.</span>{" "}
+                Explore freely: a few items are close to their date, so you can see
+                how Leftovr helps you use them up. Remove them when you add your own food.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRemoveSample}
+              disabled={removingSample}
+              className="shrink-0 rounded-full border-ink-300 bg-surface gap-2"
+            >
+              {removingSample ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+              Remove {sampleCount} sample {sampleCount === 1 ? "item" : "items"}
+            </Button>
+          </div>
+        )}
 
         {/* "Use it up" alert for food that is about to go off */}
         {!loadingItems && (
@@ -357,11 +395,21 @@ export default function PantryPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <ExpiryBadge
-                          expiresAt={item.expiresAt}
-                          today={today}
-                          onAddDate={() => startEdit(item)}
-                        />
+                        {item.id === tipItemId ? (
+                          <OnboardingTip
+                            id="use-by-dates"
+                            title="Use-by dates"
+                            text="We fill these in from how long food usually keeps. Tap the pencil to change one. Food close to its date gets cooked first in your recipe ideas."
+                          >
+                            <ExpiryBadge expiresAt={item.expiresAt} today={today} />
+                          </OnboardingTip>
+                        ) : (
+                          <ExpiryBadge
+                            expiresAt={item.expiresAt}
+                            today={today}
+                            onAddDate={() => startEdit(item)}
+                          />
+                        )}
                         <span className="text-xs text-ink-400">
                           Added {new Date(item.createdAt).toLocaleDateString()}
                         </span>
@@ -374,27 +422,45 @@ export default function PantryPage() {
           </div>
         )}
 
-        {/* Empty State */}
-        {!loadingItems && items.length === 0 && (
-          <div className="bg-surface p-12 text-center rounded-3xl border-2 border-dashed border-ink-300">
-            <div className="bg-brand-50 w-20 h-20 rounded-full border-2 border-brand-200 flex items-center justify-center mx-auto mb-6">
-              <Package className="w-10 h-10 text-brand-600" />
+        {/* Empty State: three easy ways in */}
+        {!loadingItems && itemsData?.success && items.length === 0 && (
+          <div className="animate-rise rounded-3xl border-2 border-dashed border-ink-300 bg-surface p-8 md:p-12 text-center">
+            <div className="mx-auto mb-6 flex size-20 items-center justify-center rounded-full border-2 border-brand-200 bg-brand-50 -rotate-6">
+              <Package className="size-10 text-brand-600" />
             </div>
-            <h3 className="text-2xl font-bold text-ink-900 mb-2">
-              Your Pantry is Empty
-            </h3>
-            <p className="text-ink-600 mb-8 max-w-md mx-auto font-light">
-              Start by scanning your pantry with AI or adding ingredients
-              manually to discover amazing recipes!
+            <h2 className="mb-2 text-2xl md:text-3xl font-bold text-ink-900">
+              Let&apos;s fill your pantry
+            </h2>
+            <p className="mx-auto mb-8 max-w-lg font-light text-ink-600">
+              Tell Leftovr what&apos;s in your kitchen and it suggests recipes that
+              use it up before it goes off. Pick whichever is easiest:
             </p>
-            <Button
-              onClick={() => setIsModalOpen(true)}
-              className="bg-primary hover:bg-primary-hover text-white gap-2"
-              size="lg"
-            >
-              <Plus className="w-5 h-5" />
-              Add Your First Item
-            </Button>
+
+            <div className="mx-auto grid max-w-3xl gap-4 text-left sm:grid-cols-3">
+              <EmptyOption
+                icon={Camera}
+                title="Snap your fridge"
+                text="Take a photo and AI lists the food for you."
+                action="Scan a photo"
+                primary
+                onClick={() => openModal("scan")}
+              />
+              <EmptyOption
+                icon={Keyboard}
+                title="Type it in"
+                text="Add items one by one. We fill in use-by dates."
+                action="Add manually"
+                onClick={() => openModal("manual")}
+              />
+              <EmptyOption
+                icon={FlaskConical}
+                title="Just looking?"
+                text="Load 10 everyday items to try it out. Uses no AI credits."
+                action="Try a sample pantry"
+                loading={addingSample}
+                onClick={handleAddSample}
+              />
+            </div>
           </div>
         )}
       </div>
@@ -404,7 +470,44 @@ export default function PantryPage() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSuccess={handleModalSuccess}
+        initialTab={modalTab}
       />
+    </div>
+  );
+}
+
+// One of the three ways to start on the empty pantry
+function EmptyOption({ icon: Icon, title, text, action, onClick, primary, loading }) {
+  return (
+    <div
+      className={`flex flex-col rounded-2xl border p-5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg ${
+        primary
+          ? "border-brand-300 bg-brand-50 hover:shadow-brand-900/10"
+          : "border-ink-200 bg-surface hover:border-brand-300"
+      }`}
+    >
+      <div
+        className={`mb-3 w-fit rounded-xl p-2.5 ${
+          primary ? "bg-primary text-primary-foreground" : "bg-ink-100 text-ink-700"
+        }`}
+      >
+        <Icon className="size-5" aria-hidden="true" />
+      </div>
+      <h3 className="mb-1 font-bold text-ink-900">{title}</h3>
+      <p className="mb-4 flex-1 text-sm font-light text-ink-600">{text}</p>
+      <Button
+        onClick={onClick}
+        disabled={loading}
+        variant={primary ? "default" : "outline"}
+        className={
+          primary
+            ? "w-full bg-primary hover:bg-primary-hover text-primary-foreground gap-2"
+            : "w-full border-ink-300 bg-surface gap-2"
+        }
+      >
+        {loading && <Loader2 className="size-4 animate-spin" />}
+        {action}
+      </Button>
     </div>
   );
 }

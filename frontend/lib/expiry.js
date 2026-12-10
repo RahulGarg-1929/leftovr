@@ -257,3 +257,13 @@ export function rankUseItUp(recipes, expiringNames) {
     )
     .map(({ recipe }) => recipe);
 }
+
+// A short fingerprint of a pantry on a given day: the same food with the same
+// dates gives the same string. The "What can I cook?" page keeps its last
+// suggestions under it, so coming back doesn't spend another AI credit.
+export function pantrySignature(items, today) {
+  const parts = items
+    .map((item) => `${String(item.name ?? "").trim().toLowerCase()}|${item.expiresAt ?? ""}`)
+    .sort();
+  return `${today}#${parts.join(";")}`;
+}

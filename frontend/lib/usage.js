@@ -72,3 +72,31 @@ export async function refundUsage(usage) {
     console.error("Failed to refund usage:", error);
   }
 }
+
+// How much of each limit the user has left, for the "3 of 5 left" meters.
+// Pro limits are only an abuse cap, so they show as unlimited.
+export async function getUsageSummary(user) {
+  const tier = user.subscriptionTier === "pro" ? "pro" : "free";
+  const summary = {};
+  await Promise.all(
+    Object.keys(USAGE_LIMITS).map(async (limitName) => {
+      if (tier === "pro") {
+        summary[limitName] = { unlimited: true };
+        return;
+      }
+      const { max, windowMs } = USAGE_LIMITS[limitName].free;
+      const [{ used }] = await db
+        .select({ used: count() })
+        .from(usageEvents)
+        .where(
+          and(
+            eq(usageEvents.userId, user.id),
+            inArray(usageEvents.kind, kindsForLimit(limitName)),
+            gte(usageEvents.createdAt, new Date(Date.now() - windowMs))
+          )
+        );
+      summary[limitName] = { used, limit: max, left: Math.max(0, max - used) };
+    })
+  );
+  return summary;
+}

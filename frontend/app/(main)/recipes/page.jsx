@@ -59,28 +59,28 @@ export default function SavedRecipesPage() {
         )}
 
         {/* Empty State */}
-        {!loading && recipes.length === 0 && (
+        {!loading && recipesData?.success && recipes.length === 0 && (
           <div className="bg-surface rounded-3xl p-12 text-center border-2 border-dashed border-ink-300">
             <div className="bg-brand-50 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
               <Bookmark className="w-10 h-10 text-brand-600" />
             </div>
             <h3 className="text-2xl font-bold text-ink-900 mb-2">
-              No Saved Recipes Yet
+              Your cookbook is empty
             </h3>
-            <p className="text-ink-600 mb-8 max-w-md mx-auto">
-              Start exploring recipes and save your favorites to build your
-              personal cookbook!
+            <p className="text-ink-600 mb-8 max-w-md mx-auto font-light">
+              When a recipe looks good, tap <span className="font-semibold text-ink-900">Save</span>{" "}
+              on its page and it lands here, ready for next time.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/dashboard">
+              <Link href="/pantry/recipes">
                 <Button className="bg-primary hover:bg-primary-hover text-white gap-2">
                   <ChefHat className="w-4 h-4" />
-                  Explore Recipes
+                  Find recipes for my pantry
                 </Button>
               </Link>
-              <Link href="/pantry">
+              <Link href="/dashboard">
                 <Button variant="outline" className="border-ink-300 gap-2">
-                  Check Your Pantry
+                  Browse recipe ideas
                 </Button>
               </Link>
             </div>

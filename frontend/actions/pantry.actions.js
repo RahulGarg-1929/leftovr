@@ -1,7 +1,7 @@
 "use server";
 
 import { checkUser } from "@/lib/checkUser";
-import { consumeUsage, refundUsage } from "@/lib/usage";
+import { consumeUsage, getUsageSummary, refundUsage } from "@/lib/usage";
 import { generateText } from "@/lib/gemini";
 import { UserError, actionError, reportBadAiAnswer } from "@/lib/errors";
 import { parseAiJson, parseId } from "@/lib/recipe-helpers";
@@ -216,17 +216,21 @@ export async function getPantryItems() {
   try {
     const user = await requireUser();
 
-    const items = await db
-      .select()
-      .from(pantryItems)
-      .where(eq(pantryItems.ownerId, user.id))
-      .orderBy(desc(pantryItems.createdAt), desc(pantryItems.id));
+    const [items, usage] = await Promise.all([
+      db
+        .select()
+        .from(pantryItems)
+        .where(eq(pantryItems.ownerId, user.id))
+        .orderBy(desc(pantryItems.createdAt), desc(pantryItems.id)),
+      getUsageSummary(user),
+    ]);
 
     const isPro = user.subscriptionTier === "pro";
 
     return {
       success: true,
       items,
+      usage,
       scansLimit: isPro ? "unlimited" : 10,
     };
   } catch (error) {

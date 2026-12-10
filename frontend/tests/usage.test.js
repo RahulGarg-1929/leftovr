@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { db, usageEvents } from "@/lib/db";
-import { consumeUsage, LIMIT_FOR_KIND, refundUsage, USAGE_LIMITS } from "@/lib/usage";
+import { consumeUsage, getUsageSummary, LIMIT_FOR_KIND, refundUsage, USAGE_LIMITS } from "@/lib/usage";
 import { createUser, hasDb, resetDb } from "./helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -126,5 +126,35 @@ describe.skipIf(!hasDb)("consumeUsage / refundUsage (database)", () => {
   it("refundUsage ignores missing or blocked usage", async () => {
     await expect(refundUsage(undefined)).resolves.toBeUndefined();
     await expect(refundUsage({ allowed: false })).resolves.toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasDb)("getUsageSummary (database)", () => {
+  beforeEach(resetDb);
+
+  it("shows what a Free user has left in this month's window", async () => {
+    const user = await createUser("free");
+    await addEvents(user, "pantry_scan", 3);
+    await addEvents(user, "pantry_suggestions", 1);
+    await addEvents(user, "recipe_generation", 1);
+    await addEvents(user, "pantry_suggestions", 2, 31 * DAY); // older than the window
+    expect(await getUsageSummary(user)).toEqual({
+      pantry_scan: { used: 3, limit: 10, left: 7 },
+      ai_recipes: { used: 2, limit: 5, left: 3 },
+    });
+  });
+
+  it("never goes below zero", async () => {
+    const user = await createUser("free");
+    await addEvents(user, "pantry_suggestions", 7);
+    expect((await getUsageSummary(user)).ai_recipes).toEqual({ used: 7, limit: 5, left: 0 });
+  });
+
+  it("is unlimited for Pro", async () => {
+    const user = await createUser("pro");
+    expect(await getUsageSummary(user)).toEqual({
+      pantry_scan: { unlimited: true },
+      ai_recipes: { unlimited: true },
+    });
   });
 });

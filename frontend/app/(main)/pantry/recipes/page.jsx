@@ -1,6 +1,7 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ChefHat,
@@ -11,41 +12,115 @@ import {
   Package,
   Hourglass,
   TriangleAlert,
+  FlaskConical,
+  History,
 } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import useFetch from "@/hooks/use-fetch";
 import { getRecipesByPantryIngredients } from "@/actions/recipe.actions";
+import { getPantryItems } from "@/actions/pantry.actions";
+import { addSamplePantry } from "@/actions/onboarding.actions";
 import RecipeCard from "@/components/RecipeCard";
 import AiWaitHint from "@/components/AiWaitHint";
 import PricingModal from "@/components/PricingModal";
 import AddToPantryModal from "@/components/AddToPantryModal";
-import { daysLeftLabel, localDateString } from "@/lib/expiry";
+import UsageMeter from "@/components/UsageMeter";
+import { daysLeftLabel, localDateString, pantrySignature } from "@/lib/expiry";
+
+// The last suggestions, kept for this browser tab so that coming back to the
+// page (or refreshing it) with the same pantry doesn't spend another AI credit
+const CACHE_KEY = "leftovr:pantry-ideas";
+
+function readCache() {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(CACHE_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(signature, result) {
+  try {
+    window.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ signature, result }));
+  } catch {
+    // storage full or blocked: suggestions just won't be kept
+  }
+}
 
 export default function PantryRecipesPage() {
-  const {
-    loading,
-    data: recipesData,
-    fn: fetchSuggestions,
-  } = useFetch(getRecipesByPantryIngredients);
+  const { loading, fn: fetchSuggestions } = useFetch(getRecipesByPantryIngredients);
+  const { fn: fetchPantry } = useFetch(getPantryItems);
+  const { loading: addingSample, fn: addSample } = useFetch(addSamplePantry);
   const [isScanOpen, setIsScanOpen] = useState(false);
+  const [recipesData, setRecipesData] = useState(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [checkingPantry, setCheckingPantry] = useState(true);
+  const [usage, setUsage] = useState(null);
+  const signatureRef = useRef(null);
 
-  // The user's local day, so "expiring soon" matches their calendar
-  const loadSuggestions = () => fetchSuggestions({ today: localDateString() });
-
-  // Load suggestions on mount
-  useEffect(() => {
-    fetchSuggestions({ today: localDateString() });
+  // Ask the AI (this is the step that counts towards the Free plan limit)
+  const askAi = useCallback(async () => {
+    const result = await fetchSuggestions({ today: localDateString() });
+    setRecipesData(result ?? { success: false, error: "Something went wrong." });
+    setFromCache(false);
+    if (result?.success) {
+      if (signatureRef.current) writeCache(signatureRef.current, result);
+      if (result.aiRecipesLeft != null) {
+        setUsage((old) => ({
+          ...old,
+          ai_recipes: { left: result.aiRecipesLeft, limit: result.recommendationsLimit, used: result.recommendationsLimit - result.aiRecipesLeft },
+        }));
+      }
+    }
   }, [fetchSuggestions]);
+
+  // Look at the pantry first (a quick database read): if it hasn't changed
+  // since the last suggestions in this tab, show those again for free
+  const loadSuggestions = useCallback(async () => {
+    setCheckingPantry(true);
+    const pantry = await fetchPantry();
+    setCheckingPantry(false);
+    if (pantry?.success) {
+      setUsage(pantry.usage);
+      if (pantry.items.length === 0) {
+        setRecipesData({ success: false, emptyPantry: true });
+        return;
+      }
+      signatureRef.current = pantrySignature(pantry.items, localDateString());
+      const cached = readCache();
+      if (cached?.signature === signatureRef.current && cached.result?.success) {
+        setRecipesData(cached.result);
+        setFromCache(true);
+        return;
+      }
+    }
+    await askAi();
+  }, [fetchPantry, askAi]);
+
+  useEffect(() => {
+    loadSuggestions();
+  }, [loadSuggestions]);
+
+  const handleTrySample = async () => {
+    const result = await addSample({ today: localDateString() });
+    if (result?.success) {
+      toast.success(result.message);
+      loadSuggestions();
+    }
+  };
 
   const recipes = recipesData?.recipes || [];
   const ingredientsUsed = recipesData?.ingredientsUsed || "";
   const expiringSoon = recipesData?.expiringSoon || [];
   const skippedExpired = recipesData?.skippedExpired || [];
+  // The one-time "Uses up" tip points at the first recipe that has the tag
+  const tipIndex = recipes.findIndex((recipe) => recipe.usesExpiring?.length > 0);
+  const isFree = usage?.ai_recipes && !usage.ai_recipes.unlimited;
 
-  // `loading` is null before the first request starts, so treat that as loading too
-  const isLoading = loading !== false;
+  const isLoading = checkingPantry || loading === true || !recipesData;
   const emptyPantry = !isLoading && recipesData?.emptyPantry;
   const limitReached = !isLoading && recipesData?.limitReached;
   const failed =
@@ -129,26 +204,9 @@ export default function PantryRecipesPage() {
             </div>
           )}
 
-          {/* Usage Stats */}
-          {recipesData?.success && (
-            <div className="bg-brand-50 p-4 rounded-2xl border border-brand-200 inline-flex items-center gap-3">
-              <Sparkles className="w-5 h-5 text-brand-600" />
-              <div className="text-sm">
-                {recipesData.recommendationsLimit === "unlimited" ? (
-                  <>
-                    <span className="font-bold text-brand-600">∞</span>
-                    <span className="text-brand-700 font-light">
-                      {" "}
-                      Unlimited AI recommendations (Pro Plan)
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-brand-700 font-light">
-                    Upgrade to Pro for unlimited AI recommendations
-                  </span>
-                )}
-              </div>
-            </div>
+          {/* How many AI recipe ideas are left */}
+          {usage && (
+            <UsageMeter usage={usage} only="ai_recipes" />
           )}
         </div>
 
@@ -184,16 +242,28 @@ export default function PantryRecipesPage() {
               </Badge>
             </div>
 
+            {fromCache && (
+              <p className="mb-6 flex items-center gap-2 text-sm text-ink-500">
+                <History className="size-4 shrink-0" aria-hidden="true" />
+                Your ideas from earlier, for the same pantry. Nothing was used to show them again.
+              </p>
+            )}
+
             <div className="grid md:grid-cols-2 gap-6">
               {recipes.map((recipe, index) => (
-                <RecipeCard key={index} recipe={recipe} variant="pantry" />
+                <RecipeCard
+                  key={index}
+                  recipe={recipe}
+                  variant="pantry"
+                  showUsesUpTip={index === tipIndex}
+                />
               ))}
             </div>
 
             {/* Refresh Button */}
             <div className="mt-8 text-center">
               <Button
-                onClick={loadSuggestions}
+                onClick={askAi}
                 variant="outline"
                 className="rounded-full border-2 border-ink-300 bg-transparent hover:border-ink-900 hover:bg-ink-900 hover:text-ink-50 gap-2"
                 disabled={loading}
@@ -210,6 +280,11 @@ export default function PantryRecipesPage() {
                   </>
                 )}
               </Button>
+              {isFree && (
+                <p className="mt-2 text-xs text-ink-500">
+                  Uses 1 of your AI recipe ideas
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -228,7 +303,7 @@ export default function PantryRecipesPage() {
             <p className="text-ink-600 mb-8 max-w-md mx-auto font-light">
               {recipesData.allExpired
                 ? "All your pantry items are past their use-by date. Check them and update the dates, or add some fresh ingredients."
-                : "Add ingredients to your pantry first so we can suggest delicious recipes you can make!"}
+                : "Add a few ingredients and we'll suggest recipes you can make with them. Just looking? Try our sample pantry: it uses no AI credits."}
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button
@@ -246,6 +321,21 @@ export default function PantryRecipesPage() {
                   Add Manually
                 </Button>
               </Link>
+              {!recipesData.allExpired && (
+                <Button
+                  variant="outline"
+                  onClick={handleTrySample}
+                  disabled={addingSample}
+                  className="rounded-full border-2 border-saffron-400 bg-saffron-400/10 text-ink-900 hover:bg-saffron-400/25 gap-2"
+                >
+                  {addingSample ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <FlaskConical className="w-4 h-4" />
+                  )}
+                  Try a sample pantry
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -263,7 +353,7 @@ export default function PantryRecipesPage() {
               {recipesData.error}
             </p>
             <Button
-              onClick={loadSuggestions}
+              onClick={askAi}
               className="bg-primary hover:bg-primary-hover text-white gap-2"
             >
               <Sparkles className="w-4 h-4" />

@@ -1,0 +1,1 @@
+ALTER TABLE "pantry_items" ADD COLUMN "is_sample" boolean DEFAULT false NOT NULL;

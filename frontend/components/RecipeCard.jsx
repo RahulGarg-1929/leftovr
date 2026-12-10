@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import OnboardingTip from "@/components/OnboardingTip";
 
 // Great matches get the brand green, good ones saffron, the rest neutral
 function matchBadgeClass(percentage) {
@@ -19,7 +20,7 @@ function matchBadgeClass(percentage) {
   return "bg-ink-700 text-ink-50";
 }
 
-export default function RecipeCard({ recipe, variant = "default" }) {
+export default function RecipeCard({ recipe, variant = "default", showUsesUpTip = false }) {
   // Handle different recipe data structures
   const getRecipeData = () => {
     // For MealDB recipes (category/cuisine pages)
@@ -203,10 +204,17 @@ export default function RecipeCard({ recipe, variant = "default" }) {
           {/* Expiring food this recipe uses up */}
           {data.usesExpiring?.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron-400 text-forest-950 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide">
-                <Hourglass className="w-3 h-3" aria-hidden="true" />
-                Uses up
-              </span>
+              {showUsesUpTip ? (
+                <OnboardingTip
+                  id="uses-up"
+                  title="Uses up"
+                  text="This recipe cooks food from your pantry that's about to go off, so it's shown first. Less waste, same dinner."
+                >
+                  <UsesUpPill />
+                </OnboardingTip>
+              ) : (
+                <UsesUpPill />
+              )}
               <span className="text-ink-700">
                 {data.usesExpiring.join(", ")}
               </span>
@@ -379,5 +387,14 @@ export default function RecipeCard({ recipe, variant = "default" }) {
         </CardHeader>
       </Card>
     </Link>
+  );
+}
+
+function UsesUpPill() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron-400 text-forest-950 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide">
+      <Hourglass className="w-3 h-3" aria-hidden="true" />
+      Uses up
+    </span>
   );
 }
