@@ -18,7 +18,10 @@ import {
   removeRecipeFromCollection,
   saveRecipeToCollection,
 } from "@/actions/recipe.actions";
+import { addDays } from "@/lib/expiry";
 import { createUser, form, hasDb, resetDb } from "./helpers";
+
+const today = new Date().toISOString().slice(0, 10);
 
 const aiRecipe = (overrides = {}) =>
   JSON.stringify({
@@ -292,6 +295,76 @@ describe.skipIf(!hasDb)("recipe actions", () => {
       await db.insert(usageEvents).values(Array.from({ length: 5 }, () => ({ userId: user.id, kind: "pantry_suggestions" })));
       ai.generateText.mockResolvedValue(suggestions);
       expect(await getRecipesByPantryIngredients()).toMatchObject({ success: true, recommendationsLimit: "unlimited" });
+    });
+
+    describe("use it up", () => {
+      const fillWithDates = () =>
+        db.insert(pantryItems).values([
+          { name: "Rice", quantity: "1 kg", ownerId: user.id },
+          { name: "Spinach", expiresAt: addDays(today, 1), ownerId: user.id },
+          { name: "Chicken", expiresAt: today, ownerId: user.id },
+          { name: "Old milk", expiresAt: addDays(today, -2), ownerId: user.id },
+          { name: "Cheese", expiresAt: addDays(today, 10), ownerId: user.id },
+        ]);
+
+      it("asks the AI to use expiring food first, leaves out expired food, and ranks by it", async () => {
+        await fillWithDates();
+        ai.generateText.mockResolvedValue(
+          JSON.stringify([
+            { title: "Cheese Rice", matchPercentage: 95, usesExpiring: [] },
+            { title: "Chicken Saag", matchPercentage: 80, usesExpiring: ["chicken", "Spinach", "Unicorn"] },
+            { title: "Spinach Rice", matchPercentage: 85, usesExpiring: ["Spinach"] },
+          ])
+        );
+        const result = await getRecipesByPantryIngredients({ today });
+        const prompt = ai.generateText.mock.calls[0][0];
+        expect(prompt).toContain("USE IT UP FIRST");
+        expect(prompt).toContain("Chicken (today), Spinach (tomorrow)");
+        expect(prompt).not.toContain("Old milk");
+
+        expect(result).toMatchObject({
+          success: true,
+          expiringSoon: [
+            { name: "Chicken", daysLeft: 0 },
+            { name: "Spinach", daysLeft: 1 },
+          ],
+          skippedExpired: ["Old milk"],
+        });
+        expect(result.ingredientsUsed).not.toContain("Old milk");
+        expect(result.recipes.map((r) => [r.title, r.usesExpiring])).toEqual([
+          ["Chicken Saag", ["Chicken", "Spinach"]],
+          ["Spinach Rice", ["Spinach"]],
+          ["Cheese Rice", []],
+        ]);
+        expect(await runs()).toBe(1);
+      });
+
+      it("doesn't add the 'use it up' note when nothing is expiring", async () => {
+        await fillPantry();
+        ai.generateText.mockResolvedValue(suggestions);
+        const result = await getRecipesByPantryIngredients({ today });
+        expect(ai.generateText.mock.calls[0][0]).not.toContain("USE IT UP FIRST");
+        expect(result).toMatchObject({ success: true, expiringSoon: [], skippedExpired: [] });
+      });
+
+      it("doesn't call the AI or count a run when everything is past its date", async () => {
+        await db.insert(pantryItems).values({ name: "Old milk", expiresAt: addDays(today, -1), ownerId: user.id });
+        expect(await getRecipesByPantryIngredients({ today })).toMatchObject({
+          success: false,
+          emptyPantry: true,
+          allExpired: true,
+          skippedExpired: ["Old milk"],
+        });
+        expect(ai.generateText).not.toHaveBeenCalled();
+        expect(await runs()).toBe(0);
+      });
+
+      it("ignores a 'today' from the browser that is far off the real date", async () => {
+        await fillWithDates();
+        ai.generateText.mockResolvedValue(suggestions);
+        const result = await getRecipesByPantryIngredients({ today: addDays(today, 30) });
+        expect(result.skippedExpired).toEqual(["Old milk"]);
+      });
     });
 
     it.each([

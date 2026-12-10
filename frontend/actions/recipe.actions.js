@@ -15,6 +15,13 @@ import {
   pickAllowed,
   toInt,
 } from "@/lib/recipe-helpers";
+import {
+  daysLeftLabel,
+  expiryStatus,
+  groupByUrgency,
+  pickToday,
+  rankUseItUp,
+} from "@/lib/expiry";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, recipes, savedRecipes, pantryItems } from "@/lib/db";
 
@@ -387,14 +394,16 @@ export async function removeRecipeFromCollection(formData) {
 }
 
 // Get recipes based on pantry ingredients
-export async function getRecipesByPantryIngredients() {
+// `today` is the user's local date ("YYYY-MM-DD") so "expiring soon" matches
+// their calendar; it is ignored if it is more than a day off the server's.
+export async function getRecipesByPantryIngredients({ today: clientToday } = {}) {
   let usage;
   try {
     const user = await requireUser();
 
     // Get user's pantry items
     const items = await db
-      .select({ name: pantryItems.name })
+      .select({ name: pantryItems.name, expiresAt: pantryItems.expiresAt })
       .from(pantryItems)
       .where(eq(pantryItems.ownerId, user.id));
 
@@ -403,6 +412,23 @@ export async function getRecipesByPantryIngredients() {
         success: false,
         emptyPantry: true,
         message: "Your pantry is empty. Add ingredients first!",
+      };
+    }
+
+    // Food past its use-by date is left out of the suggestions; food that is
+    // about to go off is used up first.
+    const today = pickToday(clientToday);
+    const { expired, expiringSoon } = groupByUrgency(items, today);
+    const skippedExpired = expired.map((item) => item.name);
+    const fresh = items.filter((item) => expiryStatus(item.expiresAt, today).status !== "expired");
+
+    if (fresh.length === 0) {
+      return {
+        success: false,
+        emptyPantry: true,
+        allExpired: true,
+        skippedExpired,
+        message: "Everything in your pantry is past its use-by date.",
       };
     }
 
@@ -416,13 +442,23 @@ export async function getRecipesByPantryIngredients() {
       });
     }
 
-    const ingredients = items.map((item) => item.name).join(", ");
+    const ingredients = fresh.map((item) => item.name).join(", ");
+    const expiringNames = [...new Set(expiringSoon.map((item) => item.name))];
 
     console.log("🥘 Finding recipes for ingredients:", ingredients);
 
+    const useItUp = expiringNames.length
+      ? `
+USE IT UP FIRST: these ingredients will go off soon (time left in brackets): ${expiringSoon
+          .map((item) => `${item.name} (${daysLeftLabel(item.daysLeft)})`)
+          .join(", ")}.
+Prefer recipes that use as many of them as possible, most urgent first, so no food is wasted.
+`
+      : "";
+
     const prompt = `
 You are a professional chef. Given these available ingredients: ${ingredients}
-
+${useItUp}
 Suggest 5 recipes that can be made primarily with these ingredients. It's okay if the recipes need 1-2 common pantry staples (salt, pepper, oil, etc.) that aren't listed.
 
 Return ONLY a valid JSON array (no markdown, no explanations):
@@ -432,6 +468,7 @@ Return ONLY a valid JSON array (no markdown, no explanations):
     "description": "Brief 1-2 sentence description",
     "matchPercentage": 85,
     "missingIngredients": ["ingredient1", "ingredient2"],
+    "usesExpiring": ["ingredient1"],
     "category": "breakfast|lunch|dinner|snack|dessert",
     "cuisine": "italian|chinese|mexican|etc",
     "prepTime": 20,
@@ -443,6 +480,7 @@ Return ONLY a valid JSON array (no markdown, no explanations):
 Rules:
 - matchPercentage should be 70-100% (how many listed ingredients are used)
 - missingIngredients should be common items or optional additions
+- usesExpiring lists which of the "use it up first" ingredients the recipe uses, spelled exactly as given (empty array if none)
 - Sort by matchPercentage descending
 - Make recipes realistic and delicious
 `;
@@ -465,10 +503,15 @@ Rules:
       );
     }
 
+    // Recipes that use up the most expiring food come first
+    recipeSuggestions = rankUseItUp(recipeSuggestions, expiringNames);
+
     return {
       success: true,
       recipes: recipeSuggestions,
       ingredientsUsed: ingredients,
+      expiringSoon: expiringSoon.map(({ name, daysLeft }) => ({ name, daysLeft })),
+      skippedExpired,
       recommendationsLimit: isPro ? "unlimited" : 5,
       message: `Found ${recipeSuggestions.length} recipes you can make!`,
     };

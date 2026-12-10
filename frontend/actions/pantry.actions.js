@@ -5,7 +5,14 @@ import { consumeUsage, refundUsage } from "@/lib/usage";
 import { generateText } from "@/lib/gemini";
 import { UserError, actionError, reportBadAiAnswer } from "@/lib/errors";
 import { parseAiJson, parseId } from "@/lib/recipe-helpers";
-import { and, desc, eq } from "drizzle-orm";
+import {
+  SOON_DAYS,
+  addDays,
+  parseExpiryDate,
+  pickToday,
+  resolveShelfLifeDays,
+} from "@/lib/expiry";
+import { and, asc, desc, eq, isNotNull, lte } from "drizzle-orm";
 import { db, pantryItems } from "@/lib/db";
 
 // Photos are shrunk in the browser before upload; this is the hard cap
@@ -18,6 +25,13 @@ async function requireUser() {
   const user = await checkUser();
   if (!user) throw new UserError("Please sign in to continue.");
   return user;
+}
+
+// Reads the optional "use by" date from a form: "YYYY-MM-DD" or null
+function readExpiryDate(formData) {
+  const expiresAt = parseExpiryDate(formData.get("expiresAt"));
+  if (expiresAt === false) throw new UserError("Please pick a valid use-by date.");
+  return expiresAt;
 }
 
 // Scan image with Gemini Vision
@@ -62,7 +76,8 @@ Return ONLY a valid JSON array with this exact structure (no markdown, no explan
   {
     "name": "ingredient name",
     "quantity": "estimated quantity with unit",
-    "confidence": 0.95
+    "confidence": 0.95,
+    "shelfLifeDays": 5
   }
 ]
 
@@ -73,6 +88,7 @@ Rules:
 - Confidence should be 0.7-1.0 (omit items below 0.7)
 - Maximum 20 items
 - Common pantry staples are acceptable (salt, pepper, oil)
+- shelfLifeDays: typical number of days the item stays good from today, stored the usual way (fridge for fresh food). Use null for long-life staples (rice, flour, spices, oil, canned food)
 `;
 
     const text = await generateText([
@@ -95,7 +111,13 @@ Rules:
     }
 
     if (Array.isArray(ingredients)) {
-      ingredients = ingredients.filter((item) => item?.name);
+      // Our shelf-life table wins; the AI's guess fills in items it doesn't know
+      ingredients = ingredients
+        .filter((item) => item?.name)
+        .map((item) => ({
+          ...item,
+          shelfLifeDays: resolveShelfLifeDays(item.name, item.shelfLifeDays),
+        }));
     }
     if (!Array.isArray(ingredients) || ingredients.length === 0) {
       throw new UserError(
@@ -133,6 +155,8 @@ export async function saveToPantry(formData) {
       .map((ingredient) => ({
         name: String(ingredient.name).trim(),
         quantity: String(ingredient.quantity ?? "").trim(),
+        // A bad date from the review list is dropped rather than failing the save
+        expiresAt: parseExpiryDate(ingredient.expiresAt) || null,
         imageUrl: "",
         ownerId: user.id,
       }));
@@ -164,12 +188,14 @@ export async function addPantryItemManually(formData) {
     if (!name || !quantity) {
       throw new UserError("Name and quantity are required");
     }
+    const expiresAt = readExpiryDate(formData);
 
     const [item] = await db
       .insert(pantryItems)
       .values({
         name,
         quantity,
+        expiresAt,
         imageUrl: "",
         ownerId: user.id,
       })
@@ -205,6 +231,33 @@ export async function getPantryItems() {
     };
   } catch (error) {
     return actionError(error, "Failed to load your pantry. Please refresh the page.");
+  }
+}
+
+// Items that go off within the next few days, or already have, for the
+// dashboard's "use it up" reminder. The browser works out the exact status
+// in the user's own time zone.
+export async function getUseItUpItems({ today: clientToday } = {}) {
+  try {
+    const user = await requireUser();
+    const today = pickToday(clientToday);
+
+    const items = await db
+      .select({ id: pantryItems.id, name: pantryItems.name, expiresAt: pantryItems.expiresAt })
+      .from(pantryItems)
+      .where(
+        and(
+          eq(pantryItems.ownerId, user.id),
+          isNotNull(pantryItems.expiresAt),
+          lte(pantryItems.expiresAt, addDays(today, SOON_DAYS))
+        )
+      )
+      .orderBy(asc(pantryItems.expiresAt), asc(pantryItems.id))
+      .limit(20);
+
+    return { success: true, items };
+  } catch (error) {
+    return actionError(error, "Failed to check your pantry.");
   }
 }
 
@@ -246,9 +299,13 @@ export async function updatePantryItem(formData) {
       throw new UserError("Name is required");
     }
 
+    const changes = { name, quantity };
+    // Only touch the use-by date when the form sends one ("" clears it)
+    if (formData.has("expiresAt")) changes.expiresAt = readExpiryDate(formData);
+
     const [item] = await db
       .update(pantryItems)
-      .set({ name, quantity })
+      .set(changes)
       .where(and(eq(pantryItems.id, itemId), eq(pantryItems.ownerId, user.id)))
       .returning();
 

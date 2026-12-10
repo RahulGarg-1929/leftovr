@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Clock, Users, ChefHat } from "lucide-react";
+import { Clock, Users, ChefHat, Hourglass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -44,6 +44,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
         servings: recipe.servings,
         matchPercentage: recipe.matchPercentage,
         missingIngredients: recipe.missingIngredients || [],
+        usesExpiring: recipe.usesExpiring || [],
         image: recipe.imageUrl, // Add image support
         href: `/recipe?cook=${encodeURIComponent(recipe.title)}`,
         showImage: !!recipe.imageUrl, // Show if image exists
@@ -118,7 +119,13 @@ export default function RecipeCard({ recipe, variant = "default" }) {
   // Variant: pantry (for AI-generated suggestions with match percentage)
   if (variant === "pantry") {
     return (
-      <Card className="rounded-2xl border-ink-200 hover:shadow-xl hover:shadow-brand-900/10 hover:-translate-y-1 transition-all duration-300 overflow-hidden">
+      <Card
+        className={`rounded-2xl hover:shadow-xl hover:shadow-brand-900/10 hover:-translate-y-1 transition-all duration-300 overflow-hidden ${
+          data.usesExpiring?.length
+            ? "border-saffron-400 ring-1 ring-saffron-400/50"
+            : "border-ink-200"
+        }`}
+      >
         {/* Image at top (if available) */}
         {data.showImage && (
           <div className="relative aspect-video">
@@ -193,6 +200,19 @@ export default function RecipeCard({ recipe, variant = "default" }) {
         </CardHeader>
 
         <CardContent className="space-y-4 flex-1">
+          {/* Expiring food this recipe uses up */}
+          {data.usesExpiring?.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron-400 text-forest-950 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide">
+                <Hourglass className="w-3 h-3" aria-hidden="true" />
+                Uses up
+              </span>
+              <span className="text-ink-700">
+                {data.usesExpiring.join(", ")}
+              </span>
+            </div>
+          )}
+
           {/* Time & Servings */}
           {(data.prepTime || data.cookTime || data.servings) && (
             <div className="flex gap-4 text-sm text-ink-500">
