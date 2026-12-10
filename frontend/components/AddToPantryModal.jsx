@@ -38,8 +38,14 @@ function shelfLifeHint(name) {
   return `Usually keeps about ${days === 1 ? "1 day" : `${days} days`}. Change it if yours says otherwise.`;
 }
 
-export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
-  const [activeTab, setActiveTab] = useState("scan");
+export default function AddToPantryModal({ isOpen, onClose, onSuccess, initialTab = "scan" }) {
+  const [activeTab, setActiveTab] = useState(initialTab);
+  // Open on the tab the user picked (e.g. "Type it in" opens Add Manually)
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setActiveTab(initialTab);
+  }
   const [selectedImage, setSelectedImage] = useState(null);
   const [scannedIngredients, setScannedIngredients] = useState([]);
   const [manualItem, setManualItem] = useState(EMPTY_ITEM);

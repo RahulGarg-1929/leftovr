@@ -11,14 +11,32 @@ import {
 } from "@/actions/mealdb.actions";
 import { cuisineSlug, getCategoryEmoji, getCountryFlag } from "@/lib/data";
 import UseItUpReminder from "@/components/UseItUpReminder";
+import GettingStarted from "@/components/GettingStarted";
+import { cookies } from "next/headers";
+import { getOnboardingProgress } from "@/actions/onboarding.actions";
+import {
+  CHECKLIST_DONE_SEEN_COOKIE,
+  CHECKLIST_HIDDEN_COOKIE,
+  onboardingChecklist,
+} from "@/lib/onboarding";
 
 export default async function DashboardPage() {
   // Fetch data server-side
-  const [recipeData, categoriesData, areasData] = await Promise.all([
+  const cookieStore = await cookies();
+  const checklistHidden =
+    cookieStore.has(CHECKLIST_HIDDEN_COOKIE) || cookieStore.has(CHECKLIST_DONE_SEEN_COOKIE);
+
+  const [recipeData, categoriesData, areasData, progressData] = await Promise.all([
     getRecipeOfTheDay(),
     getCategories(),
     getAreas(),
+    checklistHidden ? null : getOnboardingProgress(),
   ]);
+
+  // New users get a "Get started" checklist until they finish or hide it
+  const checklist = progressData?.success
+    ? onboardingChecklist(progressData.progress)
+    : null;
 
   const recipeOfTheDay = recipeData?.recipe;
   const categories = categoriesData?.categories || [];
@@ -40,6 +58,8 @@ export default async function DashboardPage() {
             Discover recipes from around the world. Cook, create, and savor.
           </p>
         </div>
+
+        {checklist && <GettingStarted checklist={checklist} />}
 
         {/* Nudge when pantry food is about to go off */}
         <UseItUpReminder />

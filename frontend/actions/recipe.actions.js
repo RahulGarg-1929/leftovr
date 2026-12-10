@@ -513,6 +513,7 @@ Rules:
       expiringSoon: expiringSoon.map(({ name, daysLeft }) => ({ name, daysLeft })),
       skippedExpired,
       recommendationsLimit: isPro ? "unlimited" : 5,
+      aiRecipesLeft: isPro ? null : Math.max(0, usage.limit - usage.used),
       message: `Found ${recipeSuggestions.length} recipes you can make!`,
     };
   } catch (error) {

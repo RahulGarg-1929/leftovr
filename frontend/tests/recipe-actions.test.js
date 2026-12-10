@@ -268,7 +268,7 @@ describe.skipIf(!hasDb)("recipe actions", () => {
       await fillPantry(await createUser("free", "neighbour"));
       ai.generateText.mockResolvedValue(suggestions);
       const result = await getRecipesByPantryIngredients();
-      expect(result).toMatchObject({ success: true, ingredientsUsed: "Eggs, Rice", recommendationsLimit: 5 });
+      expect(result).toMatchObject({ success: true, ingredientsUsed: "Eggs, Rice", recommendationsLimit: 5, aiRecipesLeft: 4 });
       expect(result.recipes.map((r) => r.title)).toEqual(["Omelette", "Fried Rice"]);
       expect(ai.generateText.mock.calls[0][0]).toContain("Eggs, Rice");
       expect(await runs()).toBe(1);

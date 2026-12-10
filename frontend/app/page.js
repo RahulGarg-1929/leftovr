@@ -1,14 +1,13 @@
 import React from "react";
 import { ArrowRight, Sparkles, Clock, Users } from "lucide-react";
 import Image from "next/image";
-import { SignUpButton } from "@clerk/nextjs";
+import StartLink from "@/components/StartLink";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { auth } from "@clerk/nextjs/server";
 import { SITE_STATS, FEATURES, HOW_IT_WORKS_STEPS } from "@/lib/data";
 import PricingSection from "@/components/PricingSection";
-import Link from "next/link";
 
 export default async function LandingPage() {
   const { has } = await auth();
@@ -44,7 +43,7 @@ export default async function LandingPage() {
                 Save money, reduce waste, and eat better tonight.
               </p>
 
-              <Link href="/dashboard" className="animate-rise delay-3 inline-block">
+              <StartLink className="animate-rise delay-3 inline-block">
                 <Button
                   size="xl"
                   variant="primary"
@@ -53,7 +52,7 @@ export default async function LandingPage() {
                   Start Cooking Free{" "}
                   <ArrowRight className="ml-2 w-5 h-5 transition-transform group-hover:translate-x-1" />
                 </Button>
-              </Link>
+              </StartLink>
 
               <p className="animate-rise delay-4 mt-6 text-sm text-ink-500">
                 <span className="font-bold text-ink-900">Free to start.</span>{" "}

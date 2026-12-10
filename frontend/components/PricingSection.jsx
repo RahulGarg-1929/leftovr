@@ -12,7 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import Link from "next/link";
+import StartLink from "@/components/StartLink";
 
 export default function PricingSection({ subscriptionTier = "free" }) {
   return (
@@ -55,14 +55,14 @@ export default function PricingSection({ subscriptionTier = "free" }) {
           </CardContent>
 
           <CardFooter className={"mt-auto"}>
-            <Link href="/dashboard" className="w-full">
+            <StartLink className="block w-full">
               <Button
                 variant="outline"
                 className="w-full rounded-full border-2 border-ink-300 bg-transparent hover:border-ink-900 hover:bg-ink-900 hover:text-ink-50"
               >
                 Get Started
               </Button>
-            </Link>
+            </StartLink>
           </CardFooter>
         </Card>
 
