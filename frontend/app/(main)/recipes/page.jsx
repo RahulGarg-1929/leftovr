@@ -17,7 +17,7 @@ export default function SavedRecipesPage() {
 
   useEffect(() => {
     fetchSavedRecipes();
-  }, []);
+  }, [fetchSavedRecipes]);
 
   const recipes = recipesData?.recipes || [];
 

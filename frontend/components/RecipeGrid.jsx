@@ -20,7 +20,7 @@ export default function RecipeGrid({
       const formattedValue = value.charAt(0).toUpperCase() + value.slice(1);
       fetchMeals(formattedValue);
     }
-  }, [value]);
+  }, [value, fetchMeals]);
 
   const meals = data?.meals || [];
   // Prefer the cuisine's real name ("Antiguan, Barbudan") over its URL slug

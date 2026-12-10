@@ -1,0 +1,14 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs
+*.log
+
+# Environment files (the app keeps its own .gitignore in frontend/)
+.env
+.env.*
+!.env.example

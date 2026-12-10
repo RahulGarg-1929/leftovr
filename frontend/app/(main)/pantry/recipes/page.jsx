@@ -27,12 +27,10 @@ export default function PantryRecipesPage() {
   } = useFetch(getRecipesByPantryIngredients);
   const [isScanOpen, setIsScanOpen] = useState(false);
 
-  console.log(recipesData);
-
   // Load suggestions on mount
   useEffect(() => {
     fetchSuggestions();
-  }, []);
+  }, [fetchSuggestions]);
 
   const recipes = recipesData?.recipes || [];
   const ingredientsUsed = recipesData?.ingredientsUsed || "";
