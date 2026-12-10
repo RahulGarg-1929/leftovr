@@ -4,7 +4,7 @@ import { checkUser } from "@/lib/checkUser";
 import { consumeUsage, refundUsage } from "@/lib/usage";
 import { generateText } from "@/lib/gemini";
 import { isMealDbMeal } from "@/lib/mealdb";
-import { UserError, actionError } from "@/lib/errors";
+import { UserError, actionError, reportBadAiAnswer } from "@/lib/errors";
 import {
   RECIPE_CATEGORIES,
   RECIPE_CUISINES,
@@ -226,7 +226,7 @@ Guidelines:
     try {
       recipeData = parseAiJson(text);
     } catch {
-      console.error("Failed to parse Gemini response:", text);
+      reportBadAiAnswer("Failed to parse AI response", text);
       throw new UserError("Failed to generate recipe. Please try again.");
     }
     if (
@@ -235,7 +235,7 @@ Guidelines:
       !Array.isArray(recipeData.instructions) ||
       recipeData.instructions.length === 0
     ) {
-      console.error("Gemini returned an incomplete recipe:", text);
+      reportBadAiAnswer("AI returned an incomplete recipe", text);
       throw new UserError("Failed to generate recipe. Please try again.");
     }
 
@@ -457,7 +457,7 @@ Rules:
       recipeSuggestions = recipeSuggestions.filter((recipe) => recipe?.title);
     }
     if (!Array.isArray(recipeSuggestions) || recipeSuggestions.length === 0) {
-      console.error("Failed to parse Gemini response:", text);
+      reportBadAiAnswer("Failed to parse AI response", text);
       throw new UserError(
         "Failed to generate recipe suggestions. Please try again."
       );

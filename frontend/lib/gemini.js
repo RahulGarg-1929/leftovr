@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import * as Sentry from "@sentry/nextjs";
 import { UserError } from "@/lib/errors";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
@@ -59,6 +60,12 @@ export async function generateText(input, { retries = 1, delayMs = 1500 } = {}) 
       }
     }
   }
+
+  // Users get a friendly message, but we want to know how often this happens
+  Sentry.captureMessage(
+    sawDailyQuota ? "AI daily quota used up on every model" : "AI busy on every model",
+    "warning"
+  );
 
   throw new UserError(
     sawDailyQuota
