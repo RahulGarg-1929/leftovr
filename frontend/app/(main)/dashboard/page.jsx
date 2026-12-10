@@ -1,5 +1,5 @@
 import React from "react";
-import { Globe, ArrowRight, Flame } from "lucide-react";
+import { Globe, ArrowRight, Sun } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
@@ -24,14 +24,18 @@ export default async function DashboardPage() {
   const areas = areasData?.areas || [];
 
   return (
-    <div className="min-h-screen bg-stone-50 py-16 px-4">
+    <div className="min-h-screen bg-ink-50 py-16 px-4">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-5">
-          <h1 className="text-5xl md:text-7xl font-bold text-stone-900 mb-4 tracking-tight leading-tight">
-            Fresh Recipes, Servd Daily 🔥
+          <h1 className="animate-rise text-5xl md:text-7xl font-extrabold text-ink-900 mb-4 tracking-tight leading-tight">
+            Fresh ideas,{" "}
+            <span className="highlight-swipe text-brand-700 px-1 -mx-1">
+              zero waste
+            </span>{" "}
+            🌿
           </h1>
-          <p className="text-xl text-stone-600 font-light max-w-2xl">
+          <p className="animate-rise delay-1 text-xl text-ink-600 font-light max-w-2xl">
             Discover recipes from around the world. Cook, create, and savor.
           </p>
         </div>
@@ -40,18 +44,15 @@ export default async function DashboardPage() {
         {recipeOfTheDay && (
           <section className="mb-24 relative">
             <div className="flex items-center gap-2 mb-6">
-              <Flame className="w-6 h-6 text-orange-600" />
-              <h2 className="text-3xl font-serif font-bold text-stone-900">
+              <Sun className="w-6 h-6 text-saffron-500" />
+              <h2 className="text-3xl font-bold text-ink-900">
                 Recipe of the Day
               </h2>
             </div>
 
             <div className="absolute top-20 left-5 z-10 flex items-center gap-3 mb-6">
-              <Badge
-                variant="outline"
-                className="border-2 border-orange-600 text-orange-700 bg-orange-50 font-bold uppercase tracking-wide"
-              >
-                <Flame className="mr-1 w-4 h-4" />
+              <Badge className="bg-saffron-400 text-forest-950 border-none font-bold uppercase tracking-wide shadow-md px-3 py-1">
+                <Sun className="mr-1 w-4 h-4" />
                 Today&apos;s Special
               </Badge>
             </div>
@@ -61,15 +62,15 @@ export default async function DashboardPage() {
                 recipeOfTheDay.strMeal
               )}`}
             >
-              <div className="relative bg-white border-2 border-stone-900 overflow-hidden hover:border-orange-600 hover:shadow-lg transition-all duration-300 group cursor-pointer">
+              <div className="relative bg-surface rounded-3xl border border-ink-200 overflow-hidden shadow-sm hover:border-brand-300 hover:shadow-2xl hover:shadow-brand-900/10 transition-all duration-500 group cursor-pointer">
                 <div className="grid md:grid-cols-2 gap-0">
                   {/* Image */}
-                  <div className="relative aspect-4/3 md:aspect-auto border-b-2 md:border-b-0 md:border-r-2 border-stone-900">
+                  <div className="relative aspect-4/3 md:aspect-auto overflow-hidden">
                     <Image
                       src={recipeOfTheDay.strMealThumb}
                       alt={recipeOfTheDay.strMeal}
                       fill
-                      className="object-cover"
+                      className="object-cover transition-transform duration-700 group-hover:scale-105"
                     />
                   </div>
 
@@ -78,24 +79,24 @@ export default async function DashboardPage() {
                     <div className="flex flex-wrap gap-2 mb-6">
                       <Badge
                         variant="outline"
-                        className="border-2 border-orange-600 text-orange-700 bg-orange-50 font-bold"
+                        className="border border-brand-300 text-brand-800 bg-brand-100 font-semibold"
                       >
                         {recipeOfTheDay.strCategory}
                       </Badge>
                       <Badge
                         variant="outline"
-                        className="border-2 border-stone-900 text-stone-700 bg-stone-50 font-bold"
+                        className="border border-ink-200 text-ink-700 bg-ink-100 font-semibold"
                       >
                         <Globe className="w-3 h-3 mr-1" />
                         {recipeOfTheDay.strArea}
                       </Badge>
                     </div>
 
-                    <h3 className="text-4xl md:text-5xl font-bold text-stone-900 mb-4 group-hover:text-orange-600 transition-colors leading-tight">
+                    <h3 className="text-4xl md:text-5xl font-bold text-ink-900 mb-4 group-hover:text-brand-700 transition-colors leading-tight">
                       {recipeOfTheDay.strMeal}
                     </h3>
 
-                    <p className="text-stone-600 mb-6 line-clamp-3 font-light text-lg">
+                    <p className="text-ink-600 mb-6 line-clamp-3 font-light text-lg">
                       {recipeOfTheDay.strInstructions?.substring(0, 200)}...
                     </p>
 
@@ -108,7 +109,7 @@ export default async function DashboardPage() {
                             <Badge
                               key={i}
                               variant="secondary"
-                              className="bg-stone-100 text-stone-600 border border-stone-200 font-mono text-xs uppercase"
+                              className="bg-ink-100 text-ink-600 border border-ink-200 text-xs"
                             >
                               {tag.trim()}
                             </Badge>
@@ -116,8 +117,9 @@ export default async function DashboardPage() {
                       </div>
                     )}
 
-                    <Button className="w-fit bg-orange-600 hover:bg-orange-700 text-white font-bold border-2 border-orange-700 px-6 py-5">
-                      Start Cooking <ArrowRight className="w-5 h-5 ml-2" />
+                    <Button className="w-fit rounded-full bg-primary hover:bg-primary-hover text-primary-foreground font-semibold px-6 py-5">
+                      Start Cooking{" "}
+                      <ArrowRight className="w-5 h-5 ml-2 transition-transform group-hover:translate-x-1" />
                     </Button>
                   </div>
                 </div>
@@ -129,10 +131,10 @@ export default async function DashboardPage() {
         {/* Browse by Categories */}
         <section className="mb-24">
           <div className="mb-8">
-            <h2 className="text-4xl md:text-5xl font-bold text-stone-900 mb-2">
+            <h2 className="text-4xl md:text-5xl font-bold text-ink-900 mb-2">
               Browse by Category
             </h2>
-            <p className="text-stone-600 text-lg font-light">
+            <p className="text-ink-600 text-lg font-light">
               Find recipes that match your mood
             </p>
           </div>
@@ -143,11 +145,11 @@ export default async function DashboardPage() {
                 key={category.strCategory}
                 href={`/recipes/category/${category.strCategory.toLowerCase()}`}
               >
-                <div className="bg-white p-6 border-2 border-stone-200 hover:border-orange-600 hover:shadow-lg transition-all text-center group cursor-pointer">
-                  <div className="text-4xl mb-3">
+                <div className="bg-surface p-6 rounded-2xl border border-ink-200 hover:border-brand-300 hover:bg-brand-50 hover:-translate-y-1 hover:shadow-lg transition-all duration-300 text-center group cursor-pointer">
+                  <div className="text-4xl mb-3 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6">
                     {getCategoryEmoji(category.strCategory)}
                   </div>
-                  <h3 className="font-bold text-stone-900 group-hover:text-orange-600 transition-colors text-sm">
+                  <h3 className="font-bold text-ink-900 group-hover:text-brand-700 transition-colors text-sm">
                     {category.strCategory}
                   </h3>
                 </div>
@@ -159,10 +161,10 @@ export default async function DashboardPage() {
         {/* Browse by Cuisine */}
         <section className="pb-12">
           <div className="mb-8">
-            <h2 className="text-4xl md:text-5xl font-bold text-stone-900 mb-2">
+            <h2 className="text-4xl md:text-5xl font-bold text-ink-900 mb-2">
               Explore World Cuisines
             </h2>
-            <p className="text-stone-600 text-lg font-light">
+            <p className="text-ink-600 text-lg font-light">
               Travel the globe through food
             </p>
           </div>
@@ -173,12 +175,12 @@ export default async function DashboardPage() {
                 key={area.strArea}
                 href={`/recipes/cuisine/${cuisineSlug(area.strArea)}`}
               >
-                <div className="bg-stone-50 p-5 border-2 border-stone-200 hover:border-orange-600 hover:shadow-lg transition-all group cursor-pointer">
+                <div className="bg-surface p-5 rounded-2xl border border-ink-200 hover:border-brand-300 hover:bg-brand-50 hover:-translate-y-0.5 hover:shadow-md transition-all duration-300 group cursor-pointer">
                   <div className="flex items-center gap-3">
                     <span className="text-3xl">
                       {getCountryFlag(area.strArea)}
                     </span>
-                    <span className="font-bold text-stone-900 group-hover:text-orange-600 transition-colors text-sm">
+                    <span className="font-bold text-ink-900 group-hover:text-brand-700 transition-colors text-sm">
                       {area.strArea}
                     </span>
                   </div>

@@ -6,13 +6,13 @@ import * as schema from "./schema";
 const globalForDb = globalThis;
 
 const pool =
-  globalForDb.__servdPool ??
+  globalForDb.__leftovrPool ??
   new Pool({
     connectionString: process.env.DATABASE_URL,
     max: 5,
   });
 
-if (process.env.NODE_ENV !== "production") globalForDb.__servdPool = pool;
+if (process.env.NODE_ENV !== "production") globalForDb.__leftovrPool = pool;
 
 export const db = drizzle(pool, { schema });
 export * from "./schema";

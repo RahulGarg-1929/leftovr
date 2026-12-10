@@ -19,21 +19,21 @@ export default function PricingSection({ subscriptionTier = "free" }) {
     <div className="max-w-6xl mx-auto">
       <div className="mb-16">
         <h2 className="text-5xl md:text-6xl font-bold mb-4">Simple Pricing</h2>
-        <p className="text-xl text-stone-600 font-light">
+        <p className="text-xl text-ink-600 font-light">
           Start for free. Upgrade to become a master chef.
         </p>
       </div>
 
       <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
         {/* Free Plan */}
-        <Card className="border-2 border-stone-200 bg-white">
+        <Card className="rounded-3xl border border-ink-200 bg-surface transition-shadow hover:shadow-lg">
           <CardHeader>
             <CardTitle className="text-3xl font-bold">Sous Chef</CardTitle>
-            <div className="text-5xl font-bold text-stone-900">
+            <div className="font-display text-5xl font-extrabold text-ink-900">
               $0
-              <span className="text-lg font-normal text-stone-400">/mo</span>
+              <span className="text-lg font-normal text-ink-400">/mo</span>
             </div>
-            <CardDescription className="text-stone-600 font-light text-base">
+            <CardDescription className="text-ink-600 font-light text-base">
               Perfect for casual weekly cooks.
             </CardDescription>
           </CardHeader>
@@ -46,8 +46,8 @@ export default function PricingSection({ subscriptionTier = "free" }) {
                 "Browse 60+ world cuisines",
                 "Save recipes and download PDFs",
               ].map((item, i) => (
-                <li key={i} className="flex gap-3 text-stone-700">
-                  <Check className="h-5 w-5 shrink-0 mt-0.5 text-stone-400" />
+                <li key={i} className="flex gap-3 text-ink-700">
+                  <Check className="h-5 w-5 shrink-0 mt-0.5 text-ink-400" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -58,7 +58,7 @@ export default function PricingSection({ subscriptionTier = "free" }) {
             <Link href="/dashboard" className="w-full">
               <Button
                 variant="outline"
-                className="w-full border-2 border-stone-900 hover:bg-stone-900 hover:text-white"
+                className="w-full rounded-full border-2 border-ink-300 bg-transparent hover:border-ink-900 hover:bg-ink-900 hover:text-ink-50"
               >
                 Get Started
               </Button>
@@ -67,20 +67,20 @@ export default function PricingSection({ subscriptionTier = "free" }) {
         </Card>
 
         {/* Pro Plan */}
-        <Card className="relative border-2 border-orange-600 bg-orange-50">
-          <Badge className="absolute top-0 right-0 rounded-none rounded-bl-lg bg-orange-600 text-white font-bold uppercase tracking-wide border-none">
+        <Card className="relative overflow-hidden rounded-3xl border-2 border-brand-500 bg-brand-50 shadow-xl shadow-brand-900/10">
+          <Badge className="absolute top-0 right-0 rounded-none rounded-bl-2xl bg-saffron-400 text-forest-950 font-bold uppercase tracking-wide border-none px-3 py-1">
             ALL FEATURES
           </Badge>
 
           <CardHeader>
-            <CardTitle className="text-3xl font-bold text-orange-900">
+            <CardTitle className="text-3xl font-bold text-brand-900">
               Head Chef
             </CardTitle>
-            <div className="text-5xl font-bold text-orange-600">
+            <div className="font-display text-5xl font-extrabold text-brand-700">
               $7.99
-              <span className="text-lg font-normal text-orange-400">/mo</span>
+              <span className="text-lg font-normal text-brand-700">/mo</span>
             </div>
-            <CardDescription className="text-orange-800/70 font-light text-base">
+            <CardDescription className="text-brand-800 font-light text-base">
               For the serious home cook.
             </CardDescription>
           </CardHeader>
@@ -95,9 +95,9 @@ export default function PricingSection({ subscriptionTier = "free" }) {
                 "Ingredient substitutions",
                 "Everything in Sous Chef",
               ].map((item, i) => (
-                <li key={i} className="flex gap-3 text-orange-950">
-                  <Badge className="bg-orange-200 p-1 rounded-full h-6 w-6 flex items-center justify-center border-none">
-                    <Check className="h-4 w-4 text-orange-700" />
+                <li key={i} className="flex gap-3 text-brand-950">
+                  <Badge className="bg-primary p-1 rounded-full h-6 w-6 flex items-center justify-center border-none">
+                    <Check className="h-4 w-4 text-primary-foreground" />
                   </Badge>
                   <span className="font-medium">{item}</span>
                 </li>
@@ -123,7 +123,7 @@ export default function PricingSection({ subscriptionTier = "free" }) {
               >
                 <Button
                   disabled={subscriptionTier === "pro"}
-                  className="w-full bg-orange-600 hover:bg-orange-700 disabled:bg-orange-400 disabled:cursor-not-allowed text-white"
+                  className="w-full rounded-full bg-primary hover:bg-primary-hover disabled:bg-primary/60 disabled:cursor-not-allowed text-primary-foreground"
                 >
                   {subscriptionTier === "pro" ? "Subscribed" : "Subscribe Now"}
                 </Button>
@@ -131,7 +131,7 @@ export default function PricingSection({ subscriptionTier = "free" }) {
             </SignedIn>
             <SignedOut>
               <SignInButton mode="modal">
-                <Button variant="primary" className="w-full">
+                <Button variant="primary" className="w-full rounded-full">
                   Login to Subscribe
                 </Button>
               </SignInButton>
@@ -140,7 +140,7 @@ export default function PricingSection({ subscriptionTier = "free" }) {
         </Card>
       </div>
 
-      <p className="mt-8 text-center text-sm text-stone-500">
+      <p className="mt-8 text-center text-sm text-ink-500">
         Checkout runs in test mode, so no real payment is taken.
       </p>
     </div>
