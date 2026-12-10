@@ -71,8 +71,9 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
 | AI | Google AI Studio: Gemma 4 (vision and text), with Gemini 2.5 Flash-Lite as a fallback |
 | Data and images | [TheMealDB](https://www.themealdb.com) for browsing, [Unsplash](https://unsplash.com/developers) for recipe photos |
 | Security | [Arcjet](https://arcjet.com) bot protection and Shield WAF in the request proxy |
+| Monitoring | [Sentry](https://sentry.io) for crashes, failed actions and AI failures, in the browser and on the server |
 | UI | Tailwind CSS 4, shadcn/ui (Radix), lucide icons, `@react-pdf/renderer` |
-| Testing | [Vitest](https://vitest.dev), 139 tests, including Postgres-backed tests for limits and actions |
+| Testing | [Vitest](https://vitest.dev), 140 tests, including Postgres-backed tests for limits and actions |
 | Hosting and CI | Vercel (migrations run on every deploy), GitHub Actions for lint and tests |
 
 ## Architecture
@@ -94,6 +95,7 @@ There is no separate backend. Pages call **Server Actions** in `frontend/actions
 - **Race-safe plan limits.** `lib/usage.js` records each AI use in a `usage_events` table inside a transaction that holds a per-user advisory lock, so parallel requests can't slip past the limit. Free users get 10 scans and 5 AI recipes per rolling 30 days.
 - **Recipes are cached.** A generated recipe is stored once and served from Postgres to everyone after that. Cached recipes and TheMealDB dishes don't count toward the AI limit.
 - **Errors that survive production.** Next.js hides thrown Server Action messages in production, so actions return `{ success: false, error }` (`lib/errors.js`) and the `useFetch` hook turns that into a toast.
+- **Error monitoring that sees returned errors too.** Because actions return errors instead of throwing them, `actionError` reports unexpected ones to Sentry itself, and the AI layer reports unusable answers and "every model busy" moments. Browser reports go through the app's own server, so ad blockers don't drop them.
 - **Big photos are shrunk in the browser** (`lib/shrink-image.js`) before upload, keeping requests under Vercel's body limit.
 
 ### Project structure
@@ -141,6 +143,8 @@ npm run dev                  # http://localhost:3000
 | `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) (free tier is enough) |
 | `UNSPLASH_ACCESS_KEY` | [Unsplash developers](https://unsplash.com/developers) |
 | `ARCJET_KEY` | [Arcjet dashboard](https://app.arcjet.com) |
+| `NEXT_PUBLIC_SENTRY_DSN` | Optional. [Sentry](https://sentry.io) project → Settings → Client Keys (DSN). Leave empty to turn monitoring off |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Optional, for the deploy only: upload source maps so Sentry shows readable stack traces |
 
 To try the paid plan locally, create a plan with the slug `pro` in Clerk Billing and use Clerk's test card at checkout.
 

@@ -20,6 +20,9 @@ vi.mock("@google/generative-ai", () => ({
   },
 }));
 
+const sentry = vi.hoisted(() => ({ captureMessage: vi.fn(), captureException: vi.fn() }));
+vi.mock("@sentry/nextjs", () => sentry);
+
 const { generateText, answerText, isTemporary, isDailyQuota } = await import("@/lib/gemini");
 const { UserError } = await import("@/lib/errors");
 
@@ -32,6 +35,7 @@ const fast = { delayMs: 0 };
 beforeEach(() => {
   for (const key of Object.keys(plan)) delete plan[key];
   calls.length = 0;
+  sentry.captureMessage.mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -91,6 +95,7 @@ describe("generateText", () => {
     plan["gemma-4-26b-a4b-it"] = [answer({ text: "", thought: true }), answer({ text: "" })];
     plan["gemma-4-31b-it"] = [answer({ text: "ok" })];
     await expect(generateText("p", fast)).resolves.toBe("ok");
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
   });
 
   it("says 'try again tomorrow' when every model is out of daily quota", async () => {
@@ -100,6 +105,7 @@ describe("generateText", () => {
     const error = await generateText("p", fast).catch((e) => e);
     expect(error).toBeInstanceOf(UserError);
     expect(error.message).toMatch(/daily limit.*tomorrow/i);
+    expect(sentry.captureMessage).toHaveBeenCalledWith("AI daily quota used up on every model", "warning");
   });
 
   it("says 'try again in a minute' when every model is busy", async () => {
@@ -109,6 +115,7 @@ describe("generateText", () => {
     const error = await generateText("p", fast).catch((e) => e);
     expect(error).toBeInstanceOf(UserError);
     expect(error.message).toMatch(/busy.*minute/i);
+    expect(sentry.captureMessage).toHaveBeenCalledWith("AI busy on every model", "warning");
   });
 
   it("doesn't retry other errors (e.g. a bad image)", async () => {

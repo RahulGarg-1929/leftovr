@@ -3,7 +3,7 @@
 import { checkUser } from "@/lib/checkUser";
 import { consumeUsage, refundUsage } from "@/lib/usage";
 import { generateText } from "@/lib/gemini";
-import { UserError, actionError } from "@/lib/errors";
+import { UserError, actionError, reportBadAiAnswer } from "@/lib/errors";
 import { parseAiJson, parseId } from "@/lib/recipe-helpers";
 import { and, desc, eq } from "drizzle-orm";
 import { db, pantryItems } from "@/lib/db";
@@ -90,7 +90,7 @@ Rules:
     try {
       ingredients = parseAiJson(text);
     } catch {
-      console.error("Failed to parse Gemini response:", text);
+      reportBadAiAnswer("Failed to parse AI response", text);
       throw new UserError("Failed to read ingredients. Please try again.");
     }
 
