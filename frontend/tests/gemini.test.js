@@ -8,10 +8,24 @@ vi.mock("@google/generative-ai", () => ({
   GoogleGenerativeAI: class {
     getGenerativeModel({ model, generationConfig }) {
       return {
-        generateContent: async (input) => {
-          calls.push({ model, generationConfig, input });
-          const next = (plan[model] || []).shift();
+        generateContent: async (input, options) => {
+          const call = { model, generationConfig, input, cancelled: false };
+          calls.push(call);
+          let next = (plan[model] || []).shift();
           if (!next) throw new Error(`[500] no fake result for ${model}`);
+          if (next.afterMs !== undefined) {
+            // A slow answer: arrives after `afterMs`, unless cancelled first
+            const signal = options?.signal;
+            await new Promise((resolve, reject) => {
+              const timer = setTimeout(resolve, next.afterMs);
+              signal?.addEventListener("abort", () => {
+                clearTimeout(timer);
+                call.cancelled = true;
+                reject(new Error("Request aborted when fetching: This operation was aborted"));
+              });
+            });
+            next = next.result;
+          }
           if (next instanceof Error) throw next;
           return next;
         },
@@ -23,7 +37,7 @@ vi.mock("@google/generative-ai", () => ({
 const sentry = vi.hoisted(() => ({ captureMessage: vi.fn(), captureException: vi.fn() }));
 vi.mock("@sentry/nextjs", () => sentry);
 
-const { generateText, answerText, isTemporary, isDailyQuota } = await import("@/lib/gemini");
+const { generateText, answerText, isTemporary, isDailyQuota, MODELS } = await import("@/lib/gemini");
 const { UserError } = await import("@/lib/errors");
 
 const answer = (...parts) => ({ response: { candidates: [{ content: { parts } }] } });
@@ -31,6 +45,13 @@ const busy = () => new Error("[GoogleGenerativeAI Error]: [503 Service Unavailab
 const minuteQuota = () => new Error("[429 Too Many Requests] Quota exceeded for requests per minute");
 const dayQuota = () => new Error("[429 Too Many Requests] Quota exceeded for metric: generate_content_free_tier_requests, limit: 20 per day");
 const fast = { delayMs: 0 };
+const slow = (afterMs, result) => ({ afterMs, result });
+const hang = () => slow(60_000);
+// The real models, but impatient: each waits 50ms before asking the next one
+const impatient = MODELS.map((m) => ({
+  ...m,
+  patienceMs: Number.isFinite(m.patienceMs) ? 50 : m.patienceMs,
+}));
 
 beforeEach(() => {
   for (const key of Object.keys(plan)) delete plan[key];
@@ -124,5 +145,44 @@ describe("generateText", () => {
     expect(error).not.toBeInstanceOf(UserError);
     expect(error.message).toMatch(/400/);
     expect(calls).toHaveLength(1);
+  });
+
+  it("asks the next model too when one is slow, and takes the first answer", async () => {
+    plan["gemma-4-26b-a4b-it"] = [slow(500, answer({ text: "late" }))];
+    plan["gemma-4-31b-it"] = [answer({ text: "quick" })];
+    await expect(generateText("p", { ...fast, models: impatient })).resolves.toBe("quick");
+    expect(calls.map((c) => c.model)).toEqual(["gemma-4-26b-a4b-it", "gemma-4-31b-it"]);
+    expect(calls[0].cancelled).toBe(true); // the slow request is cancelled
+  });
+
+  it("still takes a slow model's answer if it arrives first", async () => {
+    plan["gemma-4-26b-a4b-it"] = [slow(100, answer({ text: "first" }))];
+    plan["gemma-4-31b-it"] = [slow(400, answer({ text: "second" }))];
+    plan["gemini-2.5-flash-lite"] = [slow(400, answer({ text: "third" }))];
+    await expect(generateText("p", { ...fast, models: impatient })).resolves.toBe("first");
+  });
+
+  it("gives up on a request that hangs, and moves on", async () => {
+    plan["gemma-4-26b-a4b-it"] = [hang()];
+    plan["gemma-4-31b-it"] = [answer({ text: "ok" })];
+    const result = await generateText("p", { ...fast, retries: 0, attemptTimeoutMs: 50 });
+    expect(result).toBe("ok");
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("gemma-4-26b-a4b-it is busy"),
+      expect.stringContaining("timed out")
+    );
+  });
+
+  it("says 'busy' when no model answers in time", async () => {
+    plan["gemma-4-26b-a4b-it"] = [hang()];
+    plan["gemma-4-31b-it"] = [hang()];
+    plan["gemini-2.5-flash-lite"] = [hang()];
+    const started = Date.now();
+    const error = await generateText("p", { ...fast, models: impatient, totalTimeoutMs: 300 }).catch((e) => e);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(error).toBeInstanceOf(UserError);
+    expect(error.message).toMatch(/busy.*minute/i);
+    expect(sentry.captureMessage).toHaveBeenCalledWith("AI too slow on every model", "warning");
+    expect(calls.every((c) => c.cancelled)).toBe(true);
   });
 });

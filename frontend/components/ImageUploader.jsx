@@ -6,6 +6,7 @@ import { Camera, Upload, X, Loader2, ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import { RingLoader } from "react-spinners";
+import AiWaitHint from "./AiWaitHint";
 
 export default function ImageUploader({ onImageSelect, loading }) {
   const [preview, setPreview] = useState(null);
@@ -74,8 +75,10 @@ export default function ImageUploader({ onImageSelect, loading }) {
           </button>
         )}
         {loading && (
-          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-4 px-6 text-center">
             <RingLoader color="white" />
+            <p className="text-white font-semibold">Looking for ingredients...</p>
+            <AiWaitHint className="text-white/90 -mt-3" />
           </div>
         )}
       </div>

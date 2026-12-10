@@ -219,6 +219,9 @@ Guidelines:
 - Keep total instructions under 12 steps
 `;
 
+    // Look for a photo while the AI writes the recipe (never throws)
+    const imageUrlPromise = fetchRecipeImage(normalizedTitle);
+
     const text = await generateText(prompt);
 
     // Parse JSON response
@@ -246,9 +249,8 @@ Guidelines:
     const category = pickAllowed(recipeData.category, RECIPE_CATEGORIES, "dinner");
     const cuisine = pickAllowed(recipeData.cuisine, RECIPE_CUISINES, "other");
 
-    // Step 3: Fetch image from Unsplash
-    console.log("🖼️ Fetching image from Unsplash...");
-    const imageUrl = await fetchRecipeImage(normalizedTitle);
+    // Step 3: The Unsplash photo, fetched alongside the AI call
+    const imageUrl = await imageUrlPromise;
 
     // Step 4: Save generated recipe to database
     console.log(

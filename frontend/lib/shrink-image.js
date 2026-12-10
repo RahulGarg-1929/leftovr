@@ -1,7 +1,10 @@
 // Phone photos are often 3-10 MB, but uploads to the server are capped at a
-// few MB. Shrinks a photo in the browser (longest side 1600px, JPEG) before
-// it's sent. Returns the original file if it's already small or can't be read.
-export async function shrinkImage(file, { maxSide = 1600, quality = 0.85, maxBytes = 900_000 } = {}) {
+// few MB. Shrinks a photo in the browser (longest side 1024px, JPEG) before
+// it's sent. The AI models scale photos down to well below that anyway (a
+// 1024px and a 1600px photo find the same ingredients), and a ~150 KB upload
+// is several seconds faster than ~900 KB on a slow phone connection.
+// Returns the original file if it's already small or can't be read.
+export async function shrinkImage(file, { maxSide = 1024, quality = 0.8, maxBytes = 300_000 } = {}) {
   if (!file?.type?.startsWith("image/") || typeof createImageBitmap !== "function") {
     return file;
   }

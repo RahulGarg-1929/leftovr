@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Fake Clerk: who is signed in, and whether they have the Pro plan
-const clerk = vi.hoisted(() => ({ user: null, plan: null }));
+const clerk = vi.hoisted(() => ({ user: null, plan: null, currentUserCalls: 0 }));
 vi.mock("@clerk/nextjs/server", () => ({
-  currentUser: async () => clerk.user,
-  auth: async () => ({ has: ({ plan }) => plan === clerk.plan }),
+  currentUser: async () => {
+    clerk.currentUserCalls++;
+    return clerk.user;
+  },
+  auth: async () => ({
+    userId: clerk.user?.id ?? null,
+    has: ({ plan }) => plan === clerk.plan,
+  }),
 }));
 
 import { eq } from "drizzle-orm";
@@ -27,6 +33,7 @@ describe.skipIf(!hasDb)("checkUser", () => {
     await resetDb();
     clerk.user = clerkUser;
     clerk.plan = null;
+    clerk.currentUserCalls = 0;
   });
 
   it("returns null when nobody is signed in", async () => {
@@ -51,6 +58,13 @@ describe.skipIf(!hasDb)("checkUser", () => {
     const second = await checkUser();
     expect(second.id).toBe(first.id);
     expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  it("only asks Clerk's API for the profile on the first visit", async () => {
+    await checkUser();
+    await checkUser();
+    await checkUser();
+    expect(clerk.currentUserCalls).toBe(1);
   });
 
   it("creates only one row when several requests arrive at once", async () => {

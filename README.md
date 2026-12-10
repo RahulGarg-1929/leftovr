@@ -105,7 +105,7 @@ flowchart LR
 
 There is no separate backend. Pages call **Server Actions** in `frontend/actions/`, which talk to Postgres and the AI and data APIs directly. A few design choices worth calling out:
 
-- **Model fallback chain.** `lib/gemini.js` tries Gemma 4 26B, then Gemma 4 31B, then Gemini 2.5 Flash-Lite. If a model is busy or rate-limited, the request falls through to the next one, all on the free tier of one API key.
+- **Model fallback chain.** `lib/gemini.js` tries Gemma 4 26B, then Gemma 4 31B, then Gemini 2.5 Flash-Lite, all on the free tier of one API key. If a model is busy or rate-limited, the request falls through to the next one. Busy free models can also hang for over a minute, so a model that hasn't answered within 8-10 seconds gets the next one asked in parallel, the first answer wins, and every request gives up after 45 seconds.
 - **Race-safe plan limits.** `lib/usage.js` records each AI use in a `usage_events` table inside a transaction that holds a per-user advisory lock, so parallel requests can't slip past the limit. Free users get 10 scans and 5 AI recipes per rolling 30 days.
 - **Recipes are cached.** A generated recipe is stored once and served from Postgres to everyone after that. Cached recipes and TheMealDB dishes don't count toward the AI limit.
 - **Errors that survive production.** Next.js hides thrown Server Action messages in production, so actions return `{ success: false, error }` (`lib/errors.js`) and the `useFetch` hook turns that into a toast.

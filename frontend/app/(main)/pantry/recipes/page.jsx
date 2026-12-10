@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import useFetch from "@/hooks/use-fetch";
 import { getRecipesByPantryIngredients } from "@/actions/recipe.actions";
 import RecipeCard from "@/components/RecipeCard";
+import AiWaitHint from "@/components/AiWaitHint";
 import PricingModal from "@/components/PricingModal";
 import AddToPantryModal from "@/components/AddToPantryModal";
 
@@ -120,6 +121,7 @@ export default function PantryRecipesPage() {
             <p className="text-ink-600 font-light">
               Our AI chef is analyzing your ingredients
             </p>
+            <AiWaitHint className="mt-4 text-ink-500" />
           </div>
         )}
 
