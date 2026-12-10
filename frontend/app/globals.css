@@ -294,3 +294,91 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Theme switch ---------- */
+
+/* The new theme is revealed in a growing circle from the toggle (see
+   ThemeToggle.jsx), so turn off the default cross-fade while it runs. */
+html.theme-transition::view-transition-old(root),
+html.theme-transition::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-transition::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.theme-transition::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Sun <-> moon icon. next-themes briefly turns every transition off while it
+   swaps themes, so these !important rules keep the icon's morph alive. */
+.theme-toggle {
+  color: oklch(0.62 0.15 68);
+}
+
+.dark .theme-toggle {
+  color: oklch(0.9 0.09 95);
+}
+
+.theme-toggle:hover {
+  color: oklch(0.56 0.15 62);
+}
+
+.dark .theme-toggle:hover {
+  color: oklch(0.96 0.06 100);
+}
+
+.theme-toggle .theme-toggle-icon,
+.theme-toggle .theme-toggle-icon * {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition-property: transform, opacity, color !important;
+  transition-duration: 0.6s !important;
+  transition-timing-function: cubic-bezier(0.34, 1.4, 0.64, 1) !important;
+  transition-delay: 0s !important;
+}
+
+/* The sun is symmetrical, so its quarter turn is invisible until it spins
+   back into an upright moon */
+.theme-toggle .theme-toggle-icon {
+  transform-box: view-box;
+  transform: rotate(90deg);
+}
+
+.theme-toggle .theme-toggle-bite {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+
+/* Moon: the bowl of the sun grows, a "bite" slides in to make a crescent,
+   the rays spin away and the whole icon turns */
+.theme-toggle[data-theme-state="dark"] .theme-toggle-icon {
+  transform: rotate(0deg);
+}
+
+.theme-toggle[data-theme-state="dark"] .theme-toggle-core {
+  transform: scale(1.75);
+}
+
+.theme-toggle[data-theme-state="dark"] .theme-toggle-bite {
+  transform: translate(-15px, 13px);
+}
+
+.theme-toggle[data-theme-state="dark"] .theme-toggle-rays {
+  transform: rotate(-90deg) scale(0.4);
+  opacity: 0;
+}
+
+.theme-toggle[data-theme-state="light"] .theme-toggle-rays {
+  transition-delay: 0.12s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle .theme-toggle-icon,
+  .theme-toggle .theme-toggle-icon * {
+    transition-duration: 0.01ms !important;
+  }
+}

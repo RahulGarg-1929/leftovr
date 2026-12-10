@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>You're offline | Leftovr</title>
+    <meta name="theme-color" content="#fafaf6" />
+    <script>
+      // Match the theme the person picked in the app (stored by next-themes)
+      try {
+        var t = localStorage.getItem("theme");
+        if (t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.classList.add("dark");
+          document.querySelector('meta[name="theme-color"]').content = "#0b100c";
+        }
+      } catch (e) {}
+    </script>
+    <style>
+      :root {
+        --bg: #fafaf6;
+        --card: #ffffff;
+        --text: #171c18;
+        --muted: #5f6660;
+        --border: #e3e7e0;
+        --brand: #0a7a40;
+        --brand-hover: #06652f;
+        --bowl: #0a7a40;
+        --leaf: #2f9d5d;
+        color-scheme: light;
+      }
+      .dark {
+        --bg: #0b100c;
+        --card: #141a15;
+        --text: #f3f5f1;
+        --muted: #a2aaa3;
+        --border: #2a312b;
+        --brand: #0c8045;
+        --brand-hover: #086b38;
+        --bowl: #5cc488;
+        --leaf: #3fae6e;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: 100%;
+        max-width: 420px;
+        padding: 40px 32px;
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        background: var(--card);
+        text-align: center;
+      }
+      svg { width: 88px; height: 88px; }
+      .sprout { transform-origin: 32px 31px; animation: sway 3.2s ease-in-out infinite; }
+      @keyframes sway {
+        0%, 100% { transform: rotate(-4deg); }
+        50% { transform: rotate(4deg); }
+      }
+      h1 { margin: 16px 0 8px; font-size: 1.6rem; letter-spacing: -0.02em; }
+      p { margin: 0 0 28px; color: var(--muted); line-height: 1.55; }
+      button {
+        font: inherit;
+        font-weight: 600;
+        padding: 12px 28px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--brand);
+        color: #fff;
+        cursor: pointer;
+      }
+      button:hover { background: var(--brand-hover); }
+      button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
+      @media (prefers-reduced-motion: reduce) { .sprout { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M11 33H53A21 21 0 0 1 11 33Z" fill="var(--bowl)" />
+        <g class="sprout">
+          <path d="M32.5 31C32.5 21 38.5 13.5 50 11.5C50 23 44 30 32.5 31Z" fill="#f4b93c" />
+          <path d="M31 31C27.5 24 21.5 20.5 14 20.5C15 28 21 31 31 31Z" fill="var(--leaf)" />
+        </g>
+      </svg>
+      <h1>You're offline</h1>
+      <p>
+        Leftovr needs a connection to scan your pantry and cook up recipes.
+        We'll reload as soon as you're back online.
+      </p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+    <script>
+      window.addEventListener("online", function () { location.reload(); });
+    </script>
+  </body>
+</html>
