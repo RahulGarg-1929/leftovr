@@ -1,17 +1,18 @@
 <div align="center">
 
-<img src="frontend/public/orange-logo.png" alt="Servd logo" width="96" />
-
-# Servd
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.png" />
+  <img src="docs/brand/logo-light.png" alt="Leftovr" width="300" />
+</picture>
 
 **Snap a photo of your fridge. Get recipes you can actually cook tonight.**
 
 An AI cooking assistant that reads your pantry from a photo, suggests meals from what you already have, and writes full step-by-step recipes on demand.
 
-[**Live demo**](https://servd-theta.vercel.app) · [Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Run it locally](#getting-started)
+[**Live demo**](https://leftovr.me) · [Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Run it locally](#getting-started)
 
-[![CI](https://github.com/RahulGarg-1929/servd/actions/workflows/ci.yml/badge.svg)](https://github.com/RahulGarg-1929/servd/actions/workflows/ci.yml)
-[![Live on Vercel](https://img.shields.io/badge/live-servd--theta.vercel.app-000?logo=vercel)](https://servd-theta.vercel.app)
+[![CI](https://github.com/RahulGarg-1929/leftovr/actions/workflows/ci.yml/badge.svg)](https://github.com/RahulGarg-1929/leftovr/actions/workflows/ci.yml)
+[![Live site](https://img.shields.io/badge/live-leftovr.me-0a7a3f?logo=vercel)](https://leftovr.me)
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
 ![Postgres](https://img.shields.io/badge/Neon-Postgres-00e599?logo=postgresql&logoColor=white)
@@ -19,7 +20,10 @@ An AI cooking assistant that reads your pantry from a photo, suggests meals from
 
 <br />
 
-<img src="docs/screenshots/landing.webp" alt="Servd landing page" width="900" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/landing-dark.webp" />
+  <img src="docs/screenshots/landing.webp" alt="Leftovr landing page" width="900" />
+</picture>
 
 </div>
 
@@ -42,6 +46,7 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
 | 📖 **Recipes on demand** | Type any dish into "How to Cook?" and get ingredients grouped by type, numbered steps with tips, substitutions and nutrition. |
 | 🌍 **Browse the world** | Dishes by category and cuisine from TheMealDB, with a Recipe of the Day on the dashboard. |
 | 🔖 **Save and export** | Keep a personal collection and download any recipe as a PDF. |
+| 🌗 **Light and dark mode** | Follows your device setting, with a toggle in the header. Both themes are built from one palette so contrast stays readable. |
 | 💳 **Free and Pro plans** | Clerk Billing. Plan limits are enforced in Postgres, and Pro-only content (like nutrition) is removed on the server, not just hidden in the UI. Checkout runs in test mode. |
 
 ## Screenshots
@@ -61,6 +66,15 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
   </tr>
 </table>
 
+### Dark mode
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard-dark.webp" alt="Dashboard in dark mode" /><p align="center"><b>Dashboard</b></p></td>
+    <td width="50%"><img src="docs/screenshots/recipe-steps-dark.webp" alt="Recipe steps in dark mode" /><p align="center"><b>Recipe steps</b></p></td>
+  </tr>
+</table>
+
 ## Tech stack
 
 | Layer | Tools |
@@ -72,7 +86,7 @@ Scan a fridge photo, save the detected ingredients, then ask "What can I cook?":
 | Data and images | [TheMealDB](https://www.themealdb.com) for browsing, [Unsplash](https://unsplash.com/developers) for recipe photos |
 | Security | [Arcjet](https://arcjet.com) bot protection and Shield WAF in the request proxy |
 | Monitoring | [Sentry](https://sentry.io) for crashes, failed actions and AI failures, in the browser and on the server |
-| UI | Tailwind CSS 4, shadcn/ui (Radix), lucide icons, `@react-pdf/renderer` |
+| UI | Tailwind CSS 4 with a custom light/dark palette, shadcn/ui (Radix), `next-themes`, lucide icons, `@react-pdf/renderer` |
 | Testing | [Vitest](https://vitest.dev), 140 tests, including Postgres-backed tests for limits and actions |
 | Hosting and CI | Vercel (migrations run on every deploy), GitHub Actions for lint and tests |
 
@@ -101,9 +115,9 @@ There is no separate backend. Pages call **Server Actions** in `frontend/actions
 ### Project structure
 
 ```text
-servd/
+leftovr/
 ├── .github/workflows/ci.yml   # Lint + tests (with a Postgres service) on every push and PR
-├── docs/screenshots/          # Images used in this README
+├── docs/                      # README screenshots and brand assets (logo, app icon)
 └── frontend/                  # The Next.js app (Vercel root directory)
     ├── app/                   # Routes: landing, (auth) sign-in/up, (main) dashboard, pantry, recipes
     ├── actions/               # Server Actions: recipes, pantry, TheMealDB
@@ -125,8 +139,8 @@ servd/
 **Prerequisites:** Node.js 20.9 or newer, and a Postgres database (a free [Neon](https://neon.com) project or a local Postgres both work).
 
 ```bash
-git clone https://github.com/RahulGarg-1929/servd.git
-cd servd/frontend
+git clone https://github.com/RahulGarg-1929/leftovr.git
+cd leftovr/frontend
 npm install
 cp .env.example .env.local   # then fill in the values below
 npm run db:migrate           # create the tables
@@ -171,7 +185,7 @@ npm test
 Tests that touch the database (plan limits, pantry and recipe actions) run only when `TEST_DATABASE_URL` points at a **throwaway** database, because they wipe its tables:
 
 ```bash
-TEST_DATABASE_URL=postgresql://user:password@localhost:5432/servd_test npm test
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/leftovr_test npm test
 ```
 
 CI runs the full suite, database tests included, against a Postgres service container.
@@ -189,7 +203,7 @@ The app is deployed on Vercel with the project root set to `frontend/`. Every me
 
 ## Acknowledgements
 
-Servd began as a project built along with a YouTube tutorial. It has since been extended well past it: the Strapi backend was replaced with Postgres and Drizzle, AI moved to a free Gemma 4 model chain, and plan limits, server-side Pro gating, production-safe error handling and the test suite were added. Recipe data from [TheMealDB](https://www.themealdb.com), photos from [Unsplash](https://unsplash.com).
+Leftovr began as a project built along with a YouTube tutorial. It has since been extended well past it: the Strapi backend was replaced with Postgres and Drizzle, AI moved to a free Gemma 4 model chain, plan limits, server-side Pro gating, production-safe error handling and the test suite were added, and the app got its own name, logo, colour system and dark mode. Recipe data from [TheMealDB](https://www.themealdb.com), photos from [Unsplash](https://unsplash.com) (landing photo by [Leanna Myers](https://unsplash.com/photos/a-bowl-of-rice-and-vegetables-U5goTEzbOzU)).
 
 ## License
 

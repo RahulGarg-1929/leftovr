@@ -118,7 +118,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto rounded-none">
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold tracking-tight">
             Add to Pantry
@@ -153,7 +153,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                 {selectedImage && !scanning && (
                   <Button
                     onClick={handleScan}
-                    className="w-full bg-orange-600 hover:bg-orange-700 text-white h-12 text-lg"
+                    className="w-full bg-primary hover:bg-primary-hover text-white h-12 text-lg"
                     disabled={scanning}
                   >
                     {scanning ? (
@@ -175,10 +175,10 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-lg font-bold text-stone-900">
+                    <h3 className="text-lg font-bold text-ink-900">
                       Review Detected Items
                     </h3>
-                    <p className="text-sm text-stone-600">
+                    <p className="text-sm text-ink-600">
                       Found {scannedIngredients.length} ingredients
                     </p>
                   </div>
@@ -201,20 +201,20 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                   {scannedIngredients.map((ingredient, index) => (
                     <div
                       key={index}
-                      className="flex items-center gap-3 p-4 bg-stone-50 rounded-xl border border-stone-200"
+                      className="flex items-center gap-3 p-4 bg-ink-50 rounded-xl border border-ink-200"
                     >
                       <div className="flex-1">
-                        <div className="font-medium text-stone-900">
+                        <div className="font-medium text-ink-900">
                           {ingredient.name}
                         </div>
-                        <div className="text-sm text-stone-500">
+                        <div className="text-sm text-ink-500">
                           {ingredient.quantity}
                         </div>
                       </div>
                       {ingredient.confidence && (
                         <Badge
                           variant="outline"
-                          className="text-xs text-green-700 border-green-200"
+                          className="text-xs text-brand-700 border-brand-200"
                         >
                           {Math.round(ingredient.confidence * 100)}%
                         </Badge>
@@ -223,7 +223,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                         size="sm"
                         variant="ghost"
                         onClick={() => removeIngredient(index)}
-                        className="text-stone-600 hover:text-red-600"
+                        className="text-ink-600 hover:text-red-600"
                       >
                         <X className="w-4 h-4" />
                       </Button>
@@ -235,7 +235,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                 <Button
                   onClick={handleSaveScanned}
                   disabled={saving || scannedIngredients.length === 0}
-                  className="flex-1 bg-green-600 hover:bg-green-700 text-white h-12 w-full"
+                  className="flex-1 bg-primary hover:bg-primary-hover text-white h-12 w-full"
                 >
                   {saving ? (
                     <>
@@ -257,7 +257,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
           <TabsContent value="manual" className="mt-6">
             <form onSubmit={handleAddManual} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-stone-700 mb-2">
+                <label className="block text-sm font-medium text-ink-700 mb-2">
                   Ingredient Name
                 </label>
                 <input
@@ -267,13 +267,13 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                     setManualItem({ ...manualItem, name: e.target.value })
                   }
                   placeholder="e.g., Chicken breast"
-                  className="w-full px-4 py-3 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                   disabled={adding}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-stone-700 mb-2">
+                <label className="block text-sm font-medium text-ink-700 mb-2">
                   Quantity
                 </label>
                 <input
@@ -283,7 +283,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
                     setManualItem({ ...manualItem, quantity: e.target.value })
                   }
                   placeholder="e.g., 500g, 2 cups, 3 pieces"
-                  className="w-full px-4 py-3 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                   disabled={adding}
                 />
               </div>
@@ -291,7 +291,7 @@ export default function AddToPantryModal({ isOpen, onClose, onSuccess }) {
               <Button
                 type="submit"
                 disabled={adding}
-                className="flex-1 bg-orange-600 hover:bg-orange-700 text-white h-12 w-full"
+                className="flex-1 bg-primary hover:bg-primary-hover text-white h-12 w-full"
               >
                 {adding ? (
                   <>

@@ -19,14 +19,14 @@ export default function ProLockedSection({
       {/* OVERLAY */}
       {!isPro && (
         <div className="absolute inset-0 z-10 flex items-center justify-center">
-          <div className="bg-white/90 border border-stone-200 rounded-xl px-4 py-3 text-center shadow-sm">
-            <div className="text-sm font-semibold text-stone-900">
+          <div className="bg-surface/90 border border-ink-200 rounded-xl px-4 py-3 text-center shadow-sm">
+            <div className="text-sm font-semibold text-ink-900">
               🔒 {lockText}
             </div>
             <PricingModal>
               <Button
                 variant="ghost"
-                className="text-orange-600 hover:text-orange-600"
+                className="text-brand-600 hover:text-brand-700"
               >
                 {ctaText}
               </Button>

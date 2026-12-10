@@ -12,6 +12,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+// Great matches get the brand green, good ones saffron, the rest neutral
+function matchBadgeClass(percentage) {
+  if (percentage >= 90) return "bg-primary text-primary-foreground";
+  if (percentage >= 75) return "bg-saffron-400 text-forest-950";
+  return "bg-ink-700 text-ink-50";
+}
+
 export default function RecipeCard({ recipe, variant = "default" }) {
   // Handle different recipe data structures
   const getRecipeData = () => {
@@ -68,7 +75,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
   if (variant === "grid") {
     return (
       <Link href={data.href}>
-        <Card className="rounded-none overflow-hidden border-stone-200 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer group pt-0">
+        <Card className="rounded-2xl overflow-hidden border-ink-200 hover:border-brand-300 hover:shadow-xl hover:shadow-brand-900/10 hover:-translate-y-1 transition-all duration-300 cursor-pointer group pt-0">
           {/* Image */}
           {data.showImage ? (
             <div className="relative aspect-square">
@@ -91,7 +98,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
             </div>
           ) : (
             // Fallback gradient background when no image
-            <div className="relative aspect-square bg-gradient-to-br from-orange-400 via-amber-400 to-yellow-400 flex items-center justify-center">
+            <div className="relative aspect-square bg-gradient-to-br from-forest-600 via-forest-500 to-saffron-400 flex items-center justify-center">
               <ChefHat className="w-20 h-20 text-white/30" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
             </div>
@@ -99,7 +106,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
 
           {/* Title */}
           <CardHeader>
-            <CardTitle className="text-lg font-bold text-stone-900 group-hover:text-orange-600 transition-colors line-clamp-2">
+            <CardTitle className="text-lg font-bold text-ink-900 group-hover:text-brand-700 transition-colors line-clamp-2">
               {data.title}
             </CardTitle>
           </CardHeader>
@@ -111,7 +118,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
   // Variant: pantry (for AI-generated suggestions with match percentage)
   if (variant === "pantry") {
     return (
-      <Card className="rounded-none border-stone-200 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden">
+      <Card className="rounded-2xl border-ink-200 hover:shadow-xl hover:shadow-brand-900/10 hover:-translate-y-1 transition-all duration-300 overflow-hidden">
         {/* Image at top (if available) */}
         {data.showImage && (
           <div className="relative aspect-video">
@@ -126,13 +133,9 @@ export default function RecipeCard({ recipe, variant = "default" }) {
             {data.matchPercentage && (
               <div className="absolute top-4 right-4">
                 <Badge
-                  className={`${
-                    data.matchPercentage >= 90
-                      ? "bg-green-600"
-                      : data.matchPercentage >= 75
-                      ? "bg-orange-600"
-                      : "bg-stone-600"
-                  } text-white text-lg px-3 py-1.5 shadow-lg`}
+                  className={`${matchBadgeClass(
+                    data.matchPercentage
+                  )} text-lg px-3 py-1.5 shadow-lg`}
                 >
                   {data.matchPercentage}% Match
                 </Badge>
@@ -148,7 +151,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
                 {data.cuisine && (
                   <Badge
                     variant="outline"
-                    className="text-orange-600 border-orange-200 capitalize"
+                    className="text-brand-600 border-brand-200 capitalize"
                   >
                     {data.cuisine}
                   </Badge>
@@ -156,7 +159,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
                 {data.category && (
                   <Badge
                     variant="outline"
-                    className="text-stone-600 border-stone-200 capitalize"
+                    className="text-ink-600 border-ink-200 capitalize"
                   >
                     {data.category}
                   </Badge>
@@ -167,27 +170,23 @@ export default function RecipeCard({ recipe, variant = "default" }) {
             {!data.showImage && data.matchPercentage && (
               <div className="flex flex-col items-end gap-1">
                 <Badge
-                  className={`${
-                    data.matchPercentage >= 90
-                      ? "bg-green-600"
-                      : data.matchPercentage >= 75
-                      ? "bg-orange-600"
-                      : "bg-stone-600"
-                  } text-white text-lg px-3 py-1`}
+                  className={`${matchBadgeClass(
+                    data.matchPercentage
+                  )} text-lg px-3 py-1`}
                 >
                   {data.matchPercentage}%
                 </Badge>
-                <span className="text-xs text-stone-500">Match</span>
+                <span className="text-xs text-ink-500">Match</span>
               </div>
             )}
           </div>
 
-          <CardTitle className="text-2xl font-serif font-bold text-stone-900">
+          <CardTitle className="text-2xl font-bold text-ink-900">
             {data.title}
           </CardTitle>
 
           {data.description && (
-            <CardDescription className="text-stone-600 leading-relaxed mt-2">
+            <CardDescription className="text-ink-600 leading-relaxed mt-2">
               {data.description}
             </CardDescription>
           )}
@@ -196,7 +195,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
         <CardContent className="space-y-4 flex-1">
           {/* Time & Servings */}
           {(data.prepTime || data.cookTime || data.servings) && (
-            <div className="flex gap-4 text-sm text-stone-500">
+            <div className="flex gap-4 text-sm text-ink-500">
               {(data.prepTime || data.cookTime) && (
                 <div className="flex items-center gap-1">
                   <Clock className="w-4 h-4" />
@@ -218,8 +217,8 @@ export default function RecipeCard({ recipe, variant = "default" }) {
 
           {/* Missing Ingredients */}
           {data.missingIngredients && data.missingIngredients.length > 0 && (
-            <div className="p-4 bg-orange-50 border border-orange-100">
-              <h4 className="text-sm font-semibold text-orange-900 mb-2">
+            <div className="p-4 rounded-xl bg-brand-50 border border-brand-100">
+              <h4 className="text-sm font-semibold text-brand-900 mb-2">
                 You&apos;ll need:
               </h4>
               <div className="flex flex-wrap gap-2">
@@ -227,7 +226,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
                   <Badge
                     key={i}
                     variant="outline"
-                    className="text-orange-700 border-orange-200 bg-white"
+                    className="text-brand-700 border-brand-200 bg-surface"
                   >
                     {ingredient}
                   </Badge>
@@ -239,7 +238,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
 
         <CardFooter>
           <Link href={data.href} className="w-full">
-            <Button className="w-full bg-green-600 hover:bg-green-700 text-white gap-2">
+            <Button className="w-full bg-primary hover:bg-primary-hover text-white gap-2">
               <ChefHat className="w-4 h-4" />
               View Full Recipe
             </Button>
@@ -253,7 +252,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
   if (variant === "list") {
     return (
       <Link href={data.href}>
-        <Card className="rounded-none border-stone-200 hover:shadow-lg hover:border-orange-200 transition-all cursor-pointer group overflow-hidden py-0">
+        <Card className="rounded-2xl border-ink-200 hover:shadow-lg hover:border-brand-300 transition-all cursor-pointer group overflow-hidden py-0">
           <div className="flex flex-col md:flex-row">
             {/* Image (if available) */}
             {data.showImage ? (
@@ -268,7 +267,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
               </div>
             ) : (
               // Fallback gradient when no image
-              <div className="relative w-full md:w-48 aspect-video md:aspect-square flex-shrink-0 bg-gradient-to-br from-orange-400 to-amber-400 flex items-center justify-center">
+              <div className="relative w-full md:w-48 aspect-video md:aspect-square flex-shrink-0 bg-gradient-to-br from-forest-600 to-saffron-400 flex items-center justify-center">
                 <ChefHat className="w-12 h-12 text-white/30" />
               </div>
             )}
@@ -280,7 +279,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
                   {data.cuisine && (
                     <Badge
                       variant="outline"
-                      className="text-orange-600 border-orange-200 capitalize"
+                      className="text-brand-600 border-brand-200 capitalize"
                     >
                       {data.cuisine}
                     </Badge>
@@ -288,14 +287,14 @@ export default function RecipeCard({ recipe, variant = "default" }) {
                   {data.category && (
                     <Badge
                       variant="outline"
-                      className="text-stone-600 border-stone-200 capitalize"
+                      className="text-ink-600 border-ink-200 capitalize"
                     >
                       {data.category}
                     </Badge>
                   )}
                 </div>
 
-                <CardTitle className="text-xl font-bold text-stone-900 group-hover:text-orange-600 transition-colors">
+                <CardTitle className="text-xl font-bold text-ink-900 group-hover:text-brand-700 transition-colors">
                   {data.title}
                 </CardTitle>
 
@@ -308,7 +307,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
 
               {(data.prepTime || data.cookTime || data.servings) && (
                 <CardContent>
-                  <div className="flex gap-4 text-sm text-stone-500 pt-4">
+                  <div className="flex gap-4 text-sm text-ink-500 pt-4">
                     {(data.prepTime || data.cookTime) && (
                       <div className="flex items-center gap-1">
                         <Clock className="w-4 h-4" />
@@ -338,7 +337,7 @@ export default function RecipeCard({ recipe, variant = "default" }) {
   // Default variant (fallback)
   return (
     <Link href={data.href}>
-      <Card className="rounded-none border-stone-200 hover:shadow-lg transition-all cursor-pointer overflow-hidden py-0">
+      <Card className="rounded-2xl border-ink-200 hover:shadow-lg transition-all cursor-pointer overflow-hidden py-0">
         {data.showImage && (
           <div className="relative aspect-video">
             <Image

@@ -25,15 +25,16 @@ export default function GlobalError({ error, reset }) {
       >
         <div>
           <h1 style={{ fontSize: "1.5rem", fontWeight: 700 }}>Something went wrong</h1>
-          <p style={{ color: "#78716c", margin: "0.75rem 0 1.5rem" }}>
+          <p style={{ color: "#5f645e", margin: "0.75rem 0 1.5rem" }}>
             We&apos;ve been notified and will look into it.
           </p>
           <button
             onClick={() => reset()}
             style={{
               padding: "0.6rem 1.2rem",
-              border: "2px solid #000",
-              background: "#f97316",
+              border: "none",
+              borderRadius: "999px",
+              background: "#05773b",
               color: "#fff",
               fontWeight: 600,
               cursor: "pointer",
